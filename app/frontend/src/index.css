@@ -1,4 +1,5 @@
 @import "./tema/cyc-tema.css";
+@import "./marco/cyc-ingreso.css";   /* Ingreso CyC 1.0.0 (kit): hoja vendorizada por Sync-IngresoCyC.ps1 — NO editar; el marcado va en pages/Login.tsx */
 
 :root{
   /* Paleta corporativa Cardona & co. (oficial): navy 092f61 · azul medio 3e6086 ·
@@ -31,7 +32,7 @@ body{font-family:var(--font);color:var(--ink);background:var(--page);-webkit-fon
 h1,h2,h3,h4,p,table{margin:0}
 button{font-family:inherit}
 .app{min-height:100vh;display:grid;grid-template-columns:238px 1fr;transition:grid-template-columns .18s ease;--top-h:60px}
-.app.con-marco{--top-h:95px}
+.app.con-marco{--top-h:113px}
 .app.nav-col{grid-template-columns:70px 1fr}
 /* Colapsar/expandir menú lateral */
 .side{position:relative}
@@ -89,12 +90,13 @@ button{font-family:inherit}
 
 /* Main */
 .main{display:flex;flex-direction:column;min-width:0}
+.app.con-marco .main{background:var(--nav-900)}
 .topbar{height:60px;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;padding:0 26px;position:sticky;top:0;z-index:5}
 .topbar h2{font-size:16px;font-weight:700}
 .topbar .sub{font-size:12px;color:var(--ink-3);margin-top:1px}
 /* ===== Marco nuevo de la App: barra superior con franja de contexto + usuario ===== */
-.topbar.marco{height:auto;flex-direction:column;align-items:stretch;gap:0;padding:0}
-.ctx-band{display:flex;align-items:stretch;background:var(--nav-solid);color:var(--nav-ink);font-size:11.5px;font-weight:600;height:30px}
+.topbar.marco{height:auto;flex-direction:column;align-items:stretch;gap:0;padding:0;background:transparent;border-bottom:none}
+.ctx-band{display:flex;align-items:stretch;background:var(--nav-900);color:var(--nav-ink);font-size:11.5px;font-weight:600;height:48px}
 .ctx-cell{display:flex;align-items:center;padding:0 18px;border-right:1px solid #ffffff2e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 .ctx-cell.ctx-firma{flex:1.4;padding-left:28px}
 .ctx-end{display:flex;align-items:center;padding:0 14px 0 18px}
@@ -129,7 +131,7 @@ button{font-family:inherit}
 .modal-grid{max-height:52vh}
 .row-dim{opacity:.5}
 .row-err td{background:rgba(220,60,60,.05)}
-.topbar-row{height:64px;display:flex;align-items:center;gap:16px;padding:0 26px}
+.topbar-row{height:64px;display:flex;align-items:center;gap:16px;padding:0 26px;background:var(--card);border-top-left-radius:16px;border-bottom:1px solid var(--line)}
 .tb-eyebrow{font-size:10px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold);margin-bottom:2px}
 .topbar.marco h2{font-size:18px;font-weight:700;line-height:1.15}
 .tb-user{position:relative;margin-left:auto;display:flex;align-items:center;gap:12px}
@@ -139,6 +141,14 @@ button{font-family:inherit}
 .tb-who .avatar{width:32px;height:32px}
 .tb-name{font-size:12px;font-weight:700;color:var(--ink);text-transform:uppercase;line-height:1.2}
 .tb-name span{display:block;font-size:10.5px;font-weight:400;color:var(--ink-3);text-transform:none}
+/* Usuario + tema DENTRO de la franja navy (marco «L» estilo GLERP) */
+.ctx-band .tb-user{align-self:center;padding-right:10px;padding-left:4px}
+.ctx-band .tb-who:hover,.ctx-band .tb-who.open{background:#ffffff14}
+.ctx-band .tb-who>svg{color:var(--nav-ink-2)}
+.ctx-band .tb-name{color:#fff}
+.ctx-band .tb-name span{color:var(--nav-ink-3)}
+.ctx-band .tema-btn{background:#ffffff10;border-color:#ffffff24;color:var(--nav-ink-2)}
+.ctx-band .tema-btn:hover,.ctx-band .tema-btn.on{background:#ffffff1f;border-color:#ffffff3d;color:#fff}
 /* Menú de cuenta (estilo DIAN): se abre desde el chip; hoy solo Cerrar sesión. */
 .tb-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:240px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow-2);padding:6px;z-index:60;animation:fade .14s ease}
 .tb-menu-head{display:flex;align-items:center;gap:10px;padding:8px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
@@ -199,7 +209,7 @@ button{font-family:inherit}
 .search{display:flex;align-items:center;gap:8px;background:var(--card-2);border:1px solid var(--line);border-radius:8px;padding:7px 11px;width:250px;color:var(--ink-3)}
 .search input{border:none;background:none;outline:none;font-family:inherit;font-size:13px;color:var(--ink);width:100%}
 .search svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;flex:none}
-.content{padding:22px 26px 48px;overflow:auto}
+.content{padding:22px 26px 48px;overflow:auto;background:var(--page);flex:1;min-height:0}
 
 /* Botones */
 .btn{border:1px solid var(--line-2);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:.15s;box-shadow:0 1.5px 2.5px rgba(15,23,42,.10)}
@@ -211,6 +221,12 @@ button{font-family:inherit}
 .btn.sm{padding:6px 10px;font-size:12px}
 .btn.ghost{border-color:transparent;background:none;color:var(--ink-2);box-shadow:none}
 .btn.ghost:hover{background:var(--card-2);box-shadow:none}
+/* Carga de firma (del firmante / representante legal): vista previa + acciones */
+.firma-up{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.firma-prev{width:160px;height:64px;flex:none;border:1px solid var(--line-2);border-radius:8px;background:var(--card);display:grid;place-items:center;overflow:hidden;padding:4px}
+.firma-prev img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.firma-empty{color:var(--ink-3);display:inline-flex}
+.firma-acts{display:flex;gap:8px;flex-wrap:wrap}
 .btn.danger{color:var(--err);border-color:transparent}
 .btn.danger:hover{background:var(--err-bg)}
 
@@ -482,7 +498,7 @@ td.center,th.center{text-align:center}
    scrollea (el modal no). Mismo patrón que las fichas (modal-body:has(...)). */
 /* Un poco más ancho que un md normal (solo este modal) para que Pago quepa en
    una línea y la grilla de etapas gane espacio. */
-.modal-card.md:has(.oblig-layout){max-width:1000px}
+.modal-card.modal-md:has(.oblig-layout){max-width:1000px}
 .modal-body:has(.oblig-layout){display:flex;flex-direction:column;overflow:hidden}
 .oblig-layout{display:flex;flex-direction:column;flex:1;min-height:0}
 .oblig-layout>.fieldgroup{flex:none}
@@ -547,8 +563,8 @@ td.center,th.center{text-align:center}
 .ctx-item.danger{color:var(--err)}
 .ctx-item.danger:hover,.ctx-item.danger.on{background:color-mix(in srgb,var(--err) 13%,transparent);color:var(--err)}
 .ctx-item:disabled{opacity:.45;cursor:default;background:none;color:var(--ink)}
-.ctx-ic{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;flex:0 0 auto;color:var(--ink-3)}
-.ctx-item:hover .ctx-ic,.ctx-item.on .ctx-ic{color:var(--primary)}
+.ctx-ic{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;flex:0 0 auto;color:#f7931e}
+.ctx-item:hover .ctx-ic,.ctx-item.on .ctx-ic{color:#f7931e}
 .ctx-item.danger:hover .ctx-ic{color:var(--err)}
 .ctx-lbl{flex:1 1 auto}
 .ctx-hint{color:var(--ink-3);font-size:11px;margin-left:18px}
@@ -564,6 +580,31 @@ td.center,th.center{text-align:center}
 .dian-rf .drf-cp{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:1px solid var(--line-2);border-radius:6px;background:var(--card);color:var(--ink-3);cursor:pointer}
 .dian-rf .drf-cp:hover{color:var(--primary);border-color:var(--primary)}
 .dian-rf .drf-foot{margin-top:8px;color:var(--ink-3);font-size:11.5px}
+
+/* Explorador de archivos del cliente (OneDrive por Graph) */
+.arx{display:flex;flex-direction:column;gap:10px;min-width:min(560px,78vw)}
+.arx-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.arx-chip{display:inline-flex;align-items:center;border:1px solid var(--line-2);border-radius:8px;overflow:hidden;background:var(--card)}
+.arx-chip.on{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent)}
+.arx-chip-b{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;background:transparent;border:0;color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer}
+.arx-chip.on .arx-chip-b{color:var(--primary)}
+.arx-x{display:inline-flex;align-items:center;justify-content:center;width:26px;align-self:stretch;background:transparent;border:0;border-left:1px solid var(--line-2);color:var(--ink-3);cursor:pointer}
+.arx-x:hover{color:var(--err)}
+.arx-vinc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;border:1px dashed var(--line-2);border-radius:8px;background:var(--card-2)}
+.arx-vinc select{flex:0 0 auto}
+.arx-vinc input{flex:1 1 260px;min-width:0}
+.arx-bc{display:flex;align-items:center;flex-wrap:wrap;gap:2px;color:var(--ink-3);font-size:12px}
+.arx-bcseg{display:inline-flex;align-items:center;gap:2px}
+.arx-crumb{background:transparent;border:0;color:var(--primary);font-size:12px;cursor:pointer;padding:2px 4px;border-radius:5px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arx-crumb:disabled{color:var(--ink-2);cursor:default;font-weight:600}
+.arx-list{display:flex;flex-direction:column;border:1px solid var(--line-2);border-radius:8px;overflow:auto;max-height:46vh;background:var(--card)}
+.arx-item{display:flex;align-items:center;gap:10px;padding:9px 12px;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--ink);font-size:13.5px;cursor:pointer;text-align:left;width:100%}
+.arx-item:last-child{border-bottom:0}
+.arx-item:hover{background:color-mix(in srgb,var(--primary) 7%,transparent)}
+.arx-item .arx-nm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arx-item.arx-file:hover{color:var(--primary)}
+.arx-sz{flex:0 0 auto;color:var(--ink-3);font-size:11.5px}
+.arx-empty{padding:28px;text-align:center;color:var(--ink-3);font-size:13px}
 .spin{padding:40px;text-align:center;color:var(--ink-3)}
 
 /* ===================== Campos (login) ===================== */
@@ -585,42 +626,9 @@ input[type="password"]::-ms-clear{display:none}
 .pw-acts{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:1px}
 .pw-acts .pw-eye{position:static;transform:none}
 
-/* ===================== Login (tarjeta con hero + panel, estándar CyC) ===================== */
-/* Tarjeta contenida con hero (red/directorio) a la izquierda + formulario; hermanada con el Calendario. */
-.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0e14;padding:20px}
-.login-card{width:100%;max-width:1440px;min-height:760px;max-height:96vh;background:var(--card);border-radius:24px;overflow:hidden;
-  padding:30px 30px 26px;display:grid;grid-template-columns:1.5fr .9fr;box-shadow:0 32px 76px rgba(16,31,56,.22),0 4px 16px rgba(16,31,56,.10)}
-.login-photo{position:relative;background:#0d1f3a;min-height:0}
-.login-photo>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 44%;display:block}
-.lp-veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,24,48,.22) 0%,rgba(9,24,48,.02) 30%,rgba(9,24,48,.10) 58%,rgba(4,12,28,.84) 100%)}
-.lp-top{position:absolute;top:28px;left:30px;right:30px;display:flex;align-items:center;gap:12px;z-index:2}
-.lp-mark{width:46px;height:46px;border-radius:13px;background:#fff;display:grid;place-items:center;box-shadow:0 6px 16px rgba(4,12,28,.3)}
-.lp-mark img{width:31px;height:31px;object-fit:contain}
-.lp-wm{font-size:11.5px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-shadow:0 1px 6px rgba(4,12,28,.5)}
-.lp-cap{position:absolute;left:34px;right:34px;bottom:34px;z-index:2;color:#fff}
-.lp-kick{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin-bottom:13px}
-.lp-dot{width:6px;height:6px;border-radius:50%;background:var(--gold)}
-.lp-h1{font-size:38px;line-height:1.08;font-weight:800;letter-spacing:-.6px;margin:0;color:#fff;text-shadow:0 2px 12px rgba(4,12,28,.4)}
-.lp-h1 span{color:var(--gold)}
-.login-panel{display:flex;align-items:center;justify-content:center;padding:44px 48px;background:var(--card);overflow:auto}
-.login-form{width:100%;max-width:330px}
-.login-logo{height:40px;margin-bottom:22px}
-/* Logo por modo (claro = color, oscuro = blanco). Clases genéricas solo-cla/solo-osc. */
-.login-logo.solo-osc{display:none}
-:root[data-theme="oscuro"] .login-logo.solo-cla{display:none}
-:root[data-theme="oscuro"] .login-logo.solo-osc{display:block}
-.login-kicker{font-size:12.5px;font-weight:600;letter-spacing:.01em;color:var(--ink-2);margin:0 0 18px}
-.login-title{font-size:30px;font-weight:800;margin:0 0 7px;color:var(--ink);letter-spacing:-.3px}
-.login-lead{font-size:13px;color:var(--ink-2);margin:0 0 22px;line-height:1.5}
-.login-err{background:var(--err-bg);color:var(--err);font-size:12.5px;padding:8px 12px;border-radius:7px;margin-top:12px}
-.login-btn{width:100%;justify-content:center;margin-top:18px;height:46px;font-size:14.5px}
-.login-foot{margin-top:24px;padding-top:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-3);display:flex;flex-direction:column;gap:7px}
-.login-foot svg{vertical-align:-2px;margin-right:5px;stroke:currentColor;fill:none;stroke-width:1.7}
-.login-foot-2{opacity:.8;text-align:center;font-size:11px}
-.login-srv{margin:4px auto 0;background:none;border:none;color:var(--ink-3);font-size:11.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:6px}
-.login-srv:hover{color:var(--primary);background:var(--info-bg)}
-.login-srv svg{stroke:currentColor;fill:none;stroke-width:1.7}
-@media (max-width:820px){.login-card{grid-template-columns:1fr;min-height:0;max-height:none}.login-photo{height:200px}}
+/* ===================== Login (Ingreso CyC) ===================== */
+/* Los estilos `.lg-*` los provee la hoja del kit `marco/cyc-ingreso.css` (@import arriba,
+   Ingreso CyC 1.0.0). El marcado/mosaico/Conexiones van en pages/Login.tsx. No duplicar aquí. */
 
 /* ===================== Splash (bienvenida) ===================== */
 .splash-ov{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--page);transition:opacity .45s ease}
@@ -915,9 +923,9 @@ tfoot .grid-total .grid-total-lbl{color:var(--ink-2);text-transform:uppercase;le
 /* ===================== Modal centrado (ficha) ===================== */
 .modal-ov{position:fixed;inset:0;background:rgba(9,17,32,.5);display:flex;align-items:center;justify-content:center;z-index:90;padding:24px;animation:fade .16s ease}
 .modal-card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-2);display:flex;flex-direction:column;max-height:90vh;width:100%;overflow:hidden;animation:modalRise .2s cubic-bezier(.2,.7,.2,1)}
-.modal-card.lg{max-width:1340px;width:96vw;height:min(94vh,940px)}
-.modal-card.xl{max-width:1640px;width:97vw;height:min(94vh,960px)}
-.modal-card.md{max-width:720px}
+.modal-card.modal-lg{max-width:1340px;width:96vw;height:min(94vh,940px)}
+.modal-card.modal-xl{max-width:1640px;width:97vw;height:min(94vh,960px)}
+.modal-card.modal-md{max-width:860px}
 @keyframes modalRise{from{opacity:0;transform:translateY(12px) scale(.99)}to{opacity:1;transform:none}}
 /* Wrapper que sostiene la posición cuando se arrastra el modal */
 .modal-pos{width:100%;display:flex;justify-content:center}
@@ -1056,8 +1064,7 @@ tfoot .grid-total .grid-total-lbl{color:var(--ink-2);text-transform:uppercase;le
 .chk{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);cursor:pointer}
 .chk input{width:16px;height:16px;accent-color:var(--primary);cursor:pointer}
 
-/* Ficha compacta (sin scroll): modal más ancho + espacios reducidos */
-.modal-card.md{max-width:860px}
+/* Ficha compacta (sin scroll): espacios reducidos (el ancho md=860 vive en el bloque base) */
 .modal-body{padding:20px 24px}
 .modal-body .fieldgroup{margin-bottom:18px}
 .modal-body .fieldgroup>h4{position:relative;margin-bottom:15px;padding-bottom:9px;border-bottom:1px solid var(--ink-3);color:var(--ink-2)}
@@ -1419,6 +1426,16 @@ table.mtx td.mtx-c.hoy{background:var(--primary);color:#fff;font-weight:700;bord
 .cxc-ec th.r,.cxc-ec td.r{text-align:right}
 .cxc-ec tbody td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cxc-ec tfoot td{padding:8px 10px;border-top:1px solid var(--line-2);font-variant-numeric:tabular-nums}
+/* Estado de cuenta: franja de totales + barra de distribución por edad */
+.cxc-ec-sum{display:flex;gap:9px;padding:4px 2px 2px}
+.cxc-ec-tile{flex:1;background:var(--card-2);border-radius:9px;padding:8px 11px;min-width:0}
+.cxc-ec-tile.warn{background:var(--err-bg)}
+.cxc-ec-tile .lb{font-size:10.5px;color:var(--ink-3)}
+.cxc-ec-tile.warn .lb{color:var(--err)}
+.cxc-ec-tile .vl{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cxc-ec-tile.warn .vl{color:var(--err)}
+.cxc-ec-bar{display:flex;height:6px;border-radius:4px;overflow:hidden;margin:9px 2px 4px}
+.cxc-ec-bar span{display:block;min-width:2px}
 /* PDF de la factura: celda documento + ícono + visor embebido */
 .cxc-doc-cell{display:inline-flex;align-items:center;gap:7px}
 .cxc-pdf-ico{border:none;background:transparent;cursor:pointer;color:var(--primary);padding:2px;border-radius:4px;display:inline-flex;align-items:center;opacity:.8;flex:0 0 auto}

@@ -6,6 +6,8 @@ import { Icon, pesos, SecTitle, useConfirm, useToast } from "../ui";
 import { Column, DataGrid } from "../components/DataGrid";
 import { Modal } from "../components/Modal";
 import { AsyncCombo } from "../components/AsyncCombo";
+import { useGridMenu } from "../components/useGridMenu";
+import { type MenuItem } from "../components/ContextMenu";
 
 // --- Catálogos de presentación (estado de gestión y edad de cartera) ---
 const EST: Record<string, { lbl: string; cls: string }> = {
@@ -112,6 +114,7 @@ export function Cartera({ puede, active }: { puede: (c: string) => boolean; acti
   const [cuenta, setCuenta] = useState<Row | null>(null);
   const [enviar, setEnviar] = useState<Row | null>(null);
   const [wa, setWa] = useState<Row | null>(null);
+  const [factura, setFactura] = useState<string | null>(null);   // PDF de factura abierto desde el menú
   const [edad, setEdad] = useState<string>("todos");   // chip de rango de edad activo
   const [grupoF, setGrupoF] = useState<string>("");    // filtro por grupo económico ("" = todos)
 
@@ -245,6 +248,24 @@ export function Cartera({ puede, active }: { puede: (c: string) => boolean; acti
     ? `Última sincronización: ${fmtFecha(res.sincronizado_at)} ${new Date(res.sincronizado_at).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}`
     : "Sin sincronizar";
 
+  // Menú de clic derecho (reemplaza la columna "Acciones", que crecía mucho) —
+  // patrón CyC de Clientes/Responsables. La acción principal (Gestión de cobro)
+  // va primera y separada; también se abre con clic en la fila.
+  const menuItems = (r: Row): MenuItem[] => {
+    const top: MenuItem[] = [];
+    if (puedeEditar) top.push({ label: "Gestión de cobro", icon: "edit", onClick: () => setGestion(r) });
+    const rest: MenuItem[] = [];
+    rest.push({ label: "Estado de cuenta", icon: "list", onClick: () => setCuenta(r) });
+    if (r.factura_unica) { const fu = r.factura_unica; rest.push({ label: "Ver factura (PDF)", icon: "file", onClick: () => setFactura(fu) }); }
+    if (puedeEditar) rest.push(
+      { label: "Enviar por correo", icon: "mail", onClick: () => setEnviar(r) },
+      { label: "Enviar por WhatsApp", icon: "whatsapp", onClick: () => setWa(r) },
+    );
+    if (top.length && rest.length) top.push({ sep: true, label: "" });
+    return [...top, ...rest];
+  };
+  const { onContextMenu, menu } = useGridMenu({ rows: filtradas, getKey: (r) => r.nit || String(r.cliente_id), items: menuItems });
+
   return (
     <div className="card gframe">
       <div className="card-h" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -273,18 +294,13 @@ export function Cartera({ puede, active }: { puede: (c: string) => boolean; acti
         {res && !res.configurado && res.docs === 0
           ? <p style={{ color: "var(--ink-3)", padding: "8px 2px" }}>GLERP aún no está configurado en el servidor. Pídele al administrador que defina la conexión de solo lectura, luego usa «Actualizar cartera».</p>
           : vista === "resumen"
-            ? <DataGrid columns={cols} rows={filtradas} getKey={(r) => r.nit || String(r.cliente_id)}
-                label="Cartera por cobrar" storageKey="cartera-grid" fitRows toolbar={<>{tabsBar}{grupoSel}</>}
-                searchable exportable defaultTotals={["saldo"]} frozen={1}
-                emptyLabel={cargando ? "Cargando…" : edad !== "todos" ? "No hay cartera en este rango." : "No hay cartera. Usa «Actualizar cartera» para traerla de GLERP."}
-                onRowClick={(r) => setGestion(r)}
-                actions={(r) => <span className="cc-cell">
-                  {r.factura_unica && <FacturaPdfBtn doc={{ documento: r.factura_unica, tipodoc: "FR" }} btnClass="act-btn" size={15} />}
-                  <button className="act-btn" title="Estado de cuenta (documentos)" onClick={() => setCuenta(r)}><Icon name="list" size={15} /></button>
-                  {puedeEditar && <button className="act-btn" title="Enviar estado de cuenta por correo" onClick={() => setEnviar(r)}><Icon name="mail" size={15} /></button>}
-                  {puedeEditar && <button className="act-btn act-wa" title="Enviar por WhatsApp" onClick={() => setWa(r)}><Icon name="whatsapp" size={15} /></button>}
-                  {puedeEditar && <button className="act-btn" title="Gestión de cobro" onClick={() => setGestion(r)}><Icon name="edit" size={15} /></button>}
-                </span>} />
+            ? <div onContextMenu={onContextMenu} style={{ display: "contents" }}>
+                <DataGrid columns={cols} rows={filtradas} getKey={(r) => r.nit || String(r.cliente_id)}
+                  label="Cartera por cobrar" storageKey="cartera-grid" fitRows toolbar={<>{tabsBar}{grupoSel}</>}
+                  searchable exportable defaultTotals={["saldo"]} frozen={1}
+                  emptyLabel={cargando ? "Cargando…" : edad !== "todos" ? "No hay cartera en este rango." : "No hay cartera. Usa «Actualizar cartera» para traerla de GLERP."}
+                  onRowClick={(r) => setGestion(r)} />
+              </div>
             : <DataGrid columns={dcols} rows={docsFiltrados} getKey={(d) => d.nit + "|" + d.documento}
                 label="CxC por edades" storageKey="cartera-edades" fitRows toolbar={<>{tabsBar}{grupoSel}</>}
                 searchable exportable defaultTotals={["saldo", "b_corr", "b1", "b2", "b3", "b4"]} frozen={2}
@@ -297,9 +313,11 @@ export function Cartera({ puede, active }: { puede: (c: string) => boolean; acti
       </div>
 
       {gestion && <GestionModal row={gestion} puedeEditar={puedeEditar} onClose={() => setGestion(null)} onSaved={cargar} onVerCuenta={() => { setCuenta(gestion); setGestion(null); }} />}
-      {cuenta && <CuentaModal row={cuenta} onClose={() => setCuenta(null)} />}
+      {cuenta && <CuentaModal row={cuenta} puedeEditar={puedeEditar} onClose={() => setCuenta(null)} onSent={cargar} />}
       {enviar && <EnviarModal row={enviar} onClose={() => setEnviar(null)} onSent={cargar} />}
       {wa && <WaModal row={wa} onClose={() => setWa(null)} />}
+      {factura && <FacturaViewer documento={factura} onClose={() => setFactura(null)} />}
+      {menu}
     </div>
   );
 }
@@ -1227,12 +1245,17 @@ function FacturaPdfBtn({ doc, btnClass = "cxc-pdf-ico", size = 13 }: {
   );
 }
 
-/** Estado de cuenta: los documentos abiertos del cliente (foto de GLERP). */
-function CuentaModal({ row, onClose }: { row: Row; onClose: () => void }) {
+/** Estado de cuenta: los documentos abiertos del cliente (foto de GLERP).
+ *  Compacto (size md): franja de totales + barra por edad, y envío al cliente
+ *  por correo/WhatsApp desde la cabecera (reusa EnviarModal/WaModal). */
+function CuentaModal({ row, puedeEditar, onClose, onSent }: {
+  row: Row; puedeEditar: boolean; onClose: () => void; onSent?: () => void;
+}) {
   const toast = useToast();
   const [cargando, setCargando] = useState(true);
   const [docs, setDocs] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
+  const [sub, setSub] = useState<"correo" | "wa" | null>(null);   // envío apilado
 
   useEffect(() => {
     api.get(`/cartera/cliente/${encodeURIComponent(row.nit)}`)
@@ -1241,28 +1264,53 @@ function CuentaModal({ row, onClose }: { row: Row; onClose: () => void }) {
       .finally(() => setCargando(false));
   }, []); // eslint-disable-line
 
-  return (
+  // Saldo por rango de edad: alimenta la franja (vencido +90) y la barra.
+  const porEdad = useMemo(() => {
+    const m: Record<string, number> = { corriente: 0, "1-30": 0, "31-60": 0, "61-90": 0, "90+": 0 };
+    for (const d of docs) m[m[d.bucket] != null ? d.bucket : "corriente"] += d.saldo;
+    return m;
+  }, [docs]);
+  const barTot = BUK_ORDEN.reduce((a, b) => a + porEdad[b], 0) || 1;
+
+  return (<>
     <Modal title={row.nombre || row.nit} sub={`Estado de cuenta · NIT ${row.nit}`}
-           icon="list" size="xl" onClose={onClose}>
-      {cargando ? <div className="hint">Cargando…</div> : (
+           icon="list" size="md" onClose={onClose}
+           extraActions={puedeEditar ? <>
+             <button className="mh-act" title="Enviar por correo" aria-label="Enviar por correo" onClick={() => setSub("correo")}><Icon name="mail" size={18} /><span className="mh-tip">Enviar por correo</span></button>
+             <button className="mh-act" title="Enviar por WhatsApp" aria-label="Enviar por WhatsApp" onClick={() => setSub("wa")}><Icon name="whatsapp" size={18} /><span className="mh-tip">Enviar por WhatsApp</span></button>
+           </> : undefined}>
+      {cargando ? <div className="hint">Cargando…</div> : (<>
+        <div className="cxc-ec-sum">
+          <div className="cxc-ec-tile"><div className="lb">Saldo total</div><div className="vl">{pesos(total)}</div></div>
+          <div className="cxc-ec-tile"><div className="lb">Documentos</div><div className="vl">{docs.length}</div></div>
+          {porEdad["90+"] > 0 && <div className="cxc-ec-tile warn"><div className="lb">Vencido +90</div><div className="vl">{pesos(porEdad["90+"])}</div></div>}
+        </div>
+        {docs.length > 0 && <div className="cxc-ec-bar">
+          {BUK_ORDEN.filter((b) => porEdad[b] > 0).map((b) => (
+            <span key={b} title={`${BUK[b].lbl}: ${pesos(porEdad[b])}`}
+              style={{ width: `${(porEdad[b] / barTot) * 100}%`, background: BUK_COLOR[b] }} />
+          ))}
+        </div>}
         <table className="cxc-ec">
           <thead><tr>
-            <th>Documento</th><th>TD</th><th>Fecha</th><th>Vence</th>
+            <th>Documento</th><th>Fecha</th><th>Vence</th>
             <th className="r">Días</th><th>Edad</th><th className="r">Valor</th><th className="r">Saldo</th>
           </tr></thead>
           <tbody>
             {docs.map((d, i) => { const b = BUK[d.bucket] || BUK.corriente; return (
               <tr key={i}>
-                <td className="cxc-doc-cell">{d.documento}<FacturaPdfBtn doc={d} /></td><td>{d.tipodoc}</td><td>{fmtFecha(d.fecfac)}</td><td>{fmtFecha(d.vencimiento)}</td>
+                <td><span className="cxc-doc-cell">{d.documento}<FacturaPdfBtn doc={d} /></span></td><td>{fmtFecha(d.fecfac)}</td><td>{fmtFecha(d.vencimiento)}</td>
                 <td className="r">{d.dias_venc > 0 ? d.dias_venc : "—"}</td>
                 <td><span className={"cxc-chip " + b.cls}>{b.lbl}</span></td>
                 <td className="r">{pesos(d.vlrfac)}</td><td className="r"><b>{pesos(d.saldo)}</b></td>
               </tr>); })}
-            {docs.length === 0 && <tr><td colSpan={8} style={{ color: "var(--ink-3)", padding: 12 }}>Sin documentos.</td></tr>}
+            {docs.length === 0 && <tr><td colSpan={7} style={{ color: "var(--ink-3)", padding: 12 }}>Sin documentos.</td></tr>}
           </tbody>
-          {docs.length > 0 && <tfoot><tr><td colSpan={7} className="r"><b>Total</b></td><td className="r"><b>{pesos(total)}</b></td></tr></tfoot>}
+          {docs.length > 0 && <tfoot><tr><td colSpan={6} className="r"><b>Total</b></td><td className="r"><b>{pesos(total)}</b></td></tr></tfoot>}
         </table>
-      )}
+      </>)}
     </Modal>
-  );
+    {sub === "correo" && <EnviarModal row={row} onClose={() => setSub(null)} onSent={() => { setSub(null); onSent?.(); }} />}
+    {sub === "wa" && <WaModal row={row} onClose={() => setSub(null)} />}
+  </>);
 }

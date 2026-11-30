@@ -21,11 +21,12 @@ from pydantic import BaseModel
 
 from ..concurrency import exigir_sin_conflicto
 from ..db import get_session
+from ..firmas import FirmaIn, resolver_firma
 from ..deps import get_current_user, require_perm, require_superadmin
-from ..models import (Cliente, ClienteClave, ClienteComplejidad, ClienteMunicipioIca,
-                      ClienteObligacion, ClienteServicio, CuentaCobro, FacturacionItem,
-                      ObligacionCumplimiento, ObligacionTipo, Portal, RolServicio, Software,
-                      Usuario)
+from ..models import (Cliente, ClienteCarpeta, ClienteClave, ClienteComplejidad,
+                      ClienteMunicipioIca, ClienteObligacion, ClienteServicio, CuentaCobro,
+                      FacturacionItem, ObligacionCumplimiento, ObligacionTipo, Portal,
+                      RolServicio, Software, Usuario)
 from ..obligaciones_dian import (codigos_resp as _codigos_resp, desincronizado,
                                  diff_mem, dian_tipos, ids_aplicables,
                                  present_map as _present_map)
@@ -34,6 +35,8 @@ from ..schemas import (ClienteCreate, ClienteListItem, ClienteRead, ServicioOut,
                        MunicipioIcaOut, ObligacionOut)
 from ..security import decrypt, encrypt
 from ..util import calcular_dv, componer_nombre
+from ..graph_delegado import refrescar, SCOPE_FILES
+from .. import graph_archivos
 
 router = APIRouter(prefix="/api/clientes", tags=["clientes"])
 
@@ -337,6 +340,38 @@ def obtener(cid: int, session: Session = Depends(get_session), u: Usuario = Depe
     if ids is not None and cid not in ids:
         raise HTTPException(403, "Este cliente no está asignado a tu usuario")
     return _leer(session, c, ver_comercial=(u.rol == "superadmin"))
+
+
+@router.get("/{cid}/representante-firma")
+def obtener_representante_firma(cid: int, session: Session = Depends(get_session),
+                                u: Usuario = Depends(get_current_user)):
+    """Firma del representante legal (data URI base64), para la vista previa de la ficha.
+    Fuera del ``ClienteRead`` a propósito: pesa y no se lee en la grilla."""
+    c = session.get(Cliente, cid)
+    if not c:
+        raise HTTPException(404, "Cliente no encontrado")
+    ids, ocultos = _alcance_de(session, u)
+    if cid in ocultos or (ids is not None and cid not in ids):
+        raise HTTPException(404, "Cliente no encontrado")
+    return {"firma": c.representante_firma or ""}
+
+
+@router.put("/{cid}/representante-firma")
+def set_representante_firma(cid: int, data: FirmaIn, base: Optional[str] = None,
+                            session: Session = Depends(get_session),
+                            user: Usuario = Depends(require_perm("clientes.editar"))):
+    """Carga/reemplaza (o quita, si viene vacío) la firma del representante legal. Solo
+    quien administra Maestros. Valida PNG/JPG ≤500KB (ver ``firmas.validar_firma``)."""
+    c = session.get(Cliente, cid)
+    if not c:
+        raise HTTPException(404, "Cliente no encontrado")
+    exigir_sin_conflicto(base, c.actualizado_at, c.nombre, c.actualizado_por)
+    c.representante_firma = resolver_firma(data)
+    c.actualizado_at = datetime.utcnow()
+    c.actualizado_por = user.usuario or user.nombre
+    session.add(c)
+    session.commit()
+    return {"ok": True, "tiene_firma": bool(c.representante_firma)}
 
 
 @router.get("/{cid}/obligacion/{otid}/entradas-calendario")
@@ -1142,3 +1177,128 @@ def guardar_complejidad(cliente_id: int, data: ComplejidadIn,
         _upsert(int(tid), _niv(niv))
     session.commit()
     return leer_complejidad(cliente_id, session, user)
+
+
+# ======================================================= Carpeta de archivos (Graph)
+# Referencia ESTABLE a la carpeta del cliente en la nube (OneDrive de la firma) por
+# drive_id+item_id (portable entre equipos, a diferencia de la ruta de disco). Se
+# vincula pegando el "Copiar vínculo" de OneDrive; luego se navega y se abren PDFs.
+# El token de archivos sale del MISMO refresh token del correo del usuario logueado
+# (Files.Read.All ya tiene consentimiento de admin tenant-wide de la firma).
+
+class CarpetaVincularIn(BaseModel):
+    enlace: str
+    tipo: str = "trabajo"
+
+
+def _token_archivos(session: Session, user_id: int) -> str:
+    """Access token de Graph con Files.Read.All para el usuario logueado, a partir de
+    su refresh token de correo (rota y re-guarda el refresh, igual que el flujo de
+    correo). 400 si no conectó su correo o si la sesión expiró."""
+    usr = session.get(Usuario, user_id)
+    if not usr or not usr.correo_token_enc:
+        raise HTTPException(400, "Conecta tu correo de Microsoft 365 primero (Configuración → Mi correo).")
+    try:
+        tokens = refrescar(decrypt(usr.correo_token_enc), SCOPE_FILES)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "Tu sesión de Microsoft 365 expiró; reconéctala en Configuración → Mi correo.")
+    if tokens.get("refresh_token"):
+        usr.correo_token_enc = encrypt(tokens["refresh_token"])
+        session.add(usr)
+        session.commit()
+    return tokens["access_token"]
+
+
+@router.get("/{cid:int}/carpetas")
+def listar_carpetas(cid: int, session: Session = Depends(get_session),
+                    _=Depends(require_perm("clientes.ver"))):
+    """Carpetas vinculadas del cliente (una por 'tipo'). Solo metadatos (ids estables)."""
+    filas = session.exec(select(ClienteCarpeta).where(ClienteCarpeta.cliente_id == cid)
+                         .order_by(ClienteCarpeta.tipo)).all()
+    return [{"id": f.id, "tipo": f.tipo, "nombre": f.nombre, "drive_id": f.drive_id,
+             "item_id": f.item_id, "actualizado_at": f.actualizado_at,
+             "actualizado_por": f.actualizado_por} for f in filas]
+
+
+@router.post("/{cid:int}/carpetas")
+def vincular_carpeta(cid: int, data: CarpetaVincularIn, session: Session = Depends(get_session),
+                     u=Depends(get_current_user), _=Depends(require_perm("clientes.editar"))):
+    """Vincula (o re-vincula) una carpeta del cliente pegando su 'Copiar vínculo' de
+    OneDrive. Resuelve el link a drive_id+item_id estables y los guarda."""
+    if not session.get(Cliente, cid):
+        raise HTTPException(404, "Cliente no encontrado")
+    enlace = (data.enlace or "").strip()
+    if not enlace.lower().startswith(("http://", "https://")):
+        raise HTTPException(400, "Pegá el vínculo de OneDrive de la carpeta (botón «Copiar vínculo»).")
+    token = _token_archivos(session, u.id)
+    try:
+        nodo = graph_archivos.resolver_enlace(token, enlace)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"No se pudo resolver el vínculo: {e}")
+    if not nodo.get("es_carpeta"):
+        raise HTTPException(400, "El vínculo apunta a un archivo, no a una carpeta.")
+    tipo = (data.tipo or "trabajo").strip() or "trabajo"
+    usr = session.get(Usuario, u.id)
+    por = (usr.nombre or usr.usuario or "") if usr else ""
+    fila = session.exec(select(ClienteCarpeta).where(
+        ClienteCarpeta.cliente_id == cid, ClienteCarpeta.tipo == tipo)).first()
+    if not fila:
+        fila = ClienteCarpeta(cliente_id=cid, tipo=tipo)
+    fila.drive_id = nodo["drive_id"]
+    fila.item_id = nodo["item_id"]
+    fila.nombre = nodo["name"]
+    fila.actualizado_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    fila.actualizado_por = por
+    session.add(fila)
+    session.commit()
+    session.refresh(fila)
+    return {"id": fila.id, "tipo": fila.tipo, "nombre": fila.nombre,
+            "drive_id": fila.drive_id, "item_id": fila.item_id}
+
+
+@router.delete("/{cid:int}/carpetas/{carpeta_id:int}")
+def desvincular_carpeta(cid: int, carpeta_id: int, session: Session = Depends(get_session),
+                        _=Depends(require_perm("clientes.editar"))):
+    fila = session.get(ClienteCarpeta, carpeta_id)
+    if not fila or fila.cliente_id != cid:
+        raise HTTPException(404, "Vínculo no encontrado")
+    session.delete(fila)
+    session.commit()
+    return {"ok": True}
+
+
+@router.get("/{cid:int}/archivos")
+def listar_archivos(cid: int, carpeta_id: int, item_id: str = "",
+                    session: Session = Depends(get_session), u=Depends(get_current_user),
+                    _=Depends(require_perm("clientes.ver"))):
+    """Lista los hijos de la carpeta vinculada (navegable: ``item_id`` para bajar a una
+    subcarpeta; vacío = raíz vinculada). Devuelve {carpetas:[...], archivos:[...]}."""
+    fila = session.get(ClienteCarpeta, carpeta_id)
+    if not fila or fila.cliente_id != cid:
+        raise HTTPException(404, "Vínculo no encontrado")
+    token = _token_archivos(session, u.id)
+    iid = (item_id or "").strip() or fila.item_id
+    try:
+        return graph_archivos.listar_hijos(token, fila.drive_id, iid)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"No se pudo leer la carpeta: {e}")
+
+
+@router.get("/{cid:int}/archivos/abrir")
+def abrir_archivo(cid: int, drive_id: str, item_id: str,
+                  session: Session = Depends(get_session), u=Depends(get_current_user),
+                  _=Depends(require_perm("clientes.ver"))):
+    """Devuelve el contenido de un archivo (inline, para verlo en el navegador). Exige
+    que el ``drive_id`` pertenezca a una carpeta vinculada del cliente."""
+    ok = session.exec(select(ClienteCarpeta).where(
+        ClienteCarpeta.cliente_id == cid, ClienteCarpeta.drive_id == drive_id)).first()
+    if not ok:
+        raise HTTPException(403, "El archivo no pertenece a una carpeta vinculada del cliente.")
+    token = _token_archivos(session, u.id)
+    try:
+        data_bytes, nombre, ctype = graph_archivos.descargar(token, drive_id, item_id)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"No se pudo abrir el archivo: {e}")
+    from urllib.parse import quote
+    return Response(content=data_bytes, media_type=ctype,
+                    headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(nombre)}"})

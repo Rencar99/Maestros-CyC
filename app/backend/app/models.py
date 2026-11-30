@@ -273,6 +273,7 @@ class Usuario(SQLModel, table=True):
     activo: bool = True
     debe_cambiar: bool = True      # forzar cambio de contraseña al primer ingreso
     foto: str = ""                 # data URI base64 (opcional)
+    firma: str = ""                # imagen de la firma del firmante (data URI base64) para estampar en PDFs (la leen otras apps, p.ej. Estados Financieros)
     cargo: str = ""                # solo Tipo interno
     telefono: str = ""
     # Correo propio para enviar (Graph delegado): su cuenta M365 conectada + refresh token cifrado (Fernet).
@@ -340,6 +341,7 @@ class Cliente(SQLModel, table=True):
     representante_nombre: str = ""
     representante_desde: str = ""   # RUT casilla 99: fecha inicio ejercicio (AAAA-MM-DD)
     representante_codigo: str = ""  # RUT casilla 98: código de representación (01..21, 99)
+    representante_firma: str = ""   # imagen de la firma del representante legal (data URI base64) para estampar en PDFs
 
     # --- Contador y Revisor fiscal declarados en el RUT (Hoja 5) ---
     contador_nombre: str = ""

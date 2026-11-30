@@ -120,8 +120,8 @@ export function Modal({ title, sub, icon, tone = "normal", onClose, onSave, savi
 
   const vista = (
     <div className="modal-ov" onMouseDown={(e) => { if (e.target === e.currentTarget) setNudge(true); }}>
-      <div className={"modal-pos " + size} style={(pos.x || pos.y) ? { transform: `translate(${pos.x}px, ${pos.y}px)` } : undefined}>
-      <div ref={cardRef} className={"modal-card " + size + (nudge ? " nudge" : "")}
+      <div className="modal-pos" style={(pos.x || pos.y) ? { transform: `translate(${pos.x}px, ${pos.y}px)` } : undefined}>
+      <div ref={cardRef} className={"modal-card modal-" + size + (nudge ? " nudge" : "")}
            role={sub ? "alertdialog" : "dialog"} aria-modal="true"
            aria-labelledby={titleId} aria-describedby={sub ? subId : undefined} aria-busy={bloq || undefined}
            onAnimationEnd={() => nudge && setNudge(false)}>

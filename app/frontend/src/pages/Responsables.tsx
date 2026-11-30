@@ -5,9 +5,12 @@ import { Responsable } from "../types";
 import { fmtTel, Icon, soloDig, Toggle, useConfirm, useToast } from "../ui";
 import { Column, DataGrid } from "../components/DataGrid";
 import { Modal } from "../components/Modal";
+import { FirmaUploader } from "../components/FirmaUploader";
 import { Cat, CatSelect } from "../components/CatSelect";
 import { RespCombo } from "../components/RespCombo";
 import { DateInput } from "../components/DateInput";
+import { useGridMenu } from "../components/useGridMenu";
+import { ContextMenu, type MenuItem } from "../components/ContextMenu";
 
 const FORM: Record<number, string> = { 1: "Profesional", 2: "Postgrado", 3: "Maestría", 4: "Doctorado", 5: "Otros" };
 /** Sugerencia de apodo (nombre en formato "Apellido1 Apellido2 Nombre1 …"):
@@ -75,25 +78,37 @@ export function Responsables({ esSuper = false, puede, active = true }: { esSupe
     { key: "activo", label: "Activo", type: "status", filterable: true, value: (r) => (r.activo ? "Sí" : "No"), render: (r) => <span className={"tag " + (r.activo ? "act" : "ina")}>{r.activo ? "Sí" : "No"}</span> },
   ];
 
+  // Menú "Acciones" de la barra (agrupa Nuevo responsable + Reasignar / Suplencias).
+  const [accMenu, setAccMenu] = useState<{ x: number; y: number } | null>(null);
+
+  // Menú de clic derecho (reemplaza la columna "Acciones").
+  const rowMenu = (r: Responsable): MenuItem[] => {
+    const its: MenuItem[] = [];
+    if (puede("responsables.editar")) its.push({ label: "Editar", icon: "edit", onClick: () => setEdit({ ...r }) });
+    if (puede("responsables.editar") && puede("responsables.eliminar")) its.push({ sep: true });
+    if (puede("responsables.eliminar")) its.push({ label: "Eliminar", icon: "trash", danger: true, onClick: () => borrar(r) });
+    return its;
+  };
+  const { onContextMenu, menu } = useGridMenu({ rows, getKey: (r) => r.id, items: rowMenu });
+
   return (
     <>
       <div className="card gframe gframe-sinh">
-        <div className="gframe-body">
+        <div className="gframe-body" onContextMenu={onContextMenu}>
           <DataGrid columns={cols} rows={rows} getKey={(r) => r.id} label="Responsables" emptyLabel="Sin responsables."
             storageKey="responsables" fitRows
             onView={(rs) => setOrden(rs.map((r) => r.id))}
             toolbar={(puede("responsables.crear") || puede("responsables.reasignar")) ? <span className="gf-end">
-              {puede("responsables.reasignar") && <button className="btn sm" onClick={() => setSupl(true)}><Icon name="resp" size={16} />Reasignar / Suplencias</button>}
-              {puede("responsables.crear") && <button className="btn primary sm" onClick={() => setEdit(vacio())}><Icon name="plus" size={16} />Nuevo responsable</button>}
-            </span> : undefined}
-            actionsWidth={puede("responsables.eliminar") ? "72px" : undefined}
-            actions={(puede("responsables.editar") || puede("responsables.eliminar")) ? (r) => (
-              <>
-                {puede("responsables.editar") && <button className="act-btn edit" title="Editar" onClick={() => setEdit({ ...r })}><Icon name="edit" size={15} /></button>}
-                {puede("responsables.eliminar") && <button className="act-btn del" title="Eliminar" onClick={() => borrar(r)}><Icon name="trash" size={15} /></button>}
-              </>
-            ) : undefined} />
+              <button className="btn primary sm" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setAccMenu({ x: b.left, y: b.bottom + 4 }); }}>
+                Acciones<Icon name="chevron-down" size={15} />
+              </button>
+            </span> : undefined} />
         </div>
+        {menu}
+        {accMenu && <ContextMenu x={accMenu.x} y={accMenu.y} onClose={() => setAccMenu(null)} items={[
+          ...(puede("responsables.crear") ? [{ label: "Nuevo responsable", icon: "plus", onClick: () => setEdit(vacio()) }] : []),
+          ...(puede("responsables.reasignar") ? [{ label: "Reasignar / Suplencias", icon: "resp", onClick: () => setSupl(true) }] : []),
+        ]} />}
         <div className="gframe-foot">
           {rows.length} responsable{rows.length === 1 ? "" : "s"}
           {actualizado && <><span className="gf-dot">·</span> Actualizado: {actualizado}</>}
@@ -246,6 +261,11 @@ function Ficha({ resp, esSuper, puede, cargos, onCargo, formaciones, prevId, nex
               </div>
             </div>
           </div>
+          {!nuevo && r.id ? (
+            <div className="fieldgroup"><h4>Firma del firmante</h4>
+              <FirmaUploader path={`/responsables/${r.id}/firma`} puede={puede("responsables.editar")} nombre="la firma del firmante" />
+            </div>
+          ) : null}
           <div className="fieldgroup"><h4>Estado</h4>
             <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 300 }}>
               <Toggle label="Interno de la firma" checked={r.tipo === "Int"} onChange={(v) => set("tipo", v ? "Int" : "Ext")} />

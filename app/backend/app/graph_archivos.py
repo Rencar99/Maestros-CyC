@@ -12,6 +12,7 @@ Solo stdlib.
 """
 from __future__ import annotations
 
+import base64
 import json
 import urllib.error
 import urllib.parse
@@ -85,6 +86,41 @@ def descargar(access_token: str, drive_id: str, item_id: str) -> tuple[bytes, st
     url = meta.get(_DL_KEY)
     if not url:
         raise RuntimeError("El item no es un archivo descargable.")
+    with urllib.request.urlopen(urllib.request.Request(url), timeout=120) as r:
+        data = r.read()
+        ctype = r.headers.get("Content-Type", "application/octet-stream")
+    return data, meta.get("name", "archivo"), ctype
+
+
+# ---------------------------------------------------------------- Shares API (por vínculo)
+def _encode_share(share_url: str) -> str:
+    """Codifica una URL de compartición para la Shares API de Graph: ``u!`` + base64url
+    de la URL, sin el relleno ``=`` (formato que exige ``/shares/{id}``)."""
+    b = base64.urlsafe_b64encode((share_url or "").strip().encode("utf-8")).decode("ascii")
+    return "u!" + b.rstrip("=")
+
+
+def resolver_enlace(access_token: str, share_url: str) -> dict:
+    """Resuelve un **vínculo de compartición** de OneDrive/SharePoint (el que da
+    «Copiar vínculo») al nodo con ids ESTABLES (``drive_id`` + ``item_id``). Sirve para
+    *vincular* una carpeta/archivo del cliente pegando el link, y guardar los ids (que
+    sobreviven aunque el link luego se revoque, mientras el usuario mantenga acceso).
+    Devuelve el nodo normalizado (name/drive_id/item_id/es_carpeta/size/download_url).
+    Lanza ``RuntimeError`` si el vínculo no resuelve."""
+    j = _get(access_token, f"{_GRAPH}/shares/{_encode_share(share_url)}/driveItem")
+    if not j.get("id"):
+        raise RuntimeError("El vínculo no resolvió a un archivo o carpeta.")
+    return _nodo(j)
+
+
+def descargar_por_enlace(access_token: str, share_url: str) -> tuple[bytes, str, str]:
+    """Baja el contenido de un archivo a partir de su **vínculo de compartición**.
+    Devuelve ``(bytes, nombre, content_type)`` —misma firma que ``descargar()``—. Usa el
+    ``downloadUrl`` preautenticado del driveItem resuelto por la Shares API."""
+    meta = _get(access_token, f"{_GRAPH}/shares/{_encode_share(share_url)}/driveItem")
+    url = meta.get(_DL_KEY)
+    if not url:
+        raise RuntimeError("El vínculo no apunta a un archivo descargable.")
     with urllib.request.urlopen(urllib.request.Request(url), timeout=120) as r:
         data = r.read()
         ctype = r.headers.get("Content-Type", "application/octet-stream")

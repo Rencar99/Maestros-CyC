@@ -46,6 +46,8 @@ COLUMNAS_OCULTAS = {
     "clave_enc",       # clave de portal cifrada (tabla clienteclave)
     "foto",            # imagen en base64: pesa y no se lee en una grilla
     "logo",            # ídem (logo del cliente)
+    "firma",           # imagen de la firma del firmante (base64)
+    "representante_firma",  # imagen de la firma del representante legal (base64)
 }
 
 # Solo estas tablas se pueden consultar (por ahora Clientes y Responsables).

@@ -10,11 +10,12 @@ import { RespCombo } from "../components/RespCombo";
 import { FirmaCombo } from "../components/FirmaCombo";
 import { useReveladas } from "../useReveladas";
 import { useGridMenu } from "../components/useGridMenu";
-import type { MenuItem } from "../components/ContextMenu";
-import { Explorador } from "../components/Explorador";
+import { ContextMenu, type MenuItem } from "../components/ContextMenu";
+import { pickFile, pickFolder } from "../lib/nativePicker";
 import { CatSelect } from "../components/CatSelect";
 import { CodeSelect } from "../components/CodeSelect";
 import { Modal } from "../components/Modal";
+import { FirmaUploader } from "../components/FirmaUploader";
 
 interface ObligTipo { id: number; codigo: string; descripcion: string; ente: string; criterio: string; periodicidad: string; origen: string; disparador: string; activo: boolean; tam_intervalo: number; paso_dias_habiles: number; }
 import { CRIT_TXT as OBL_CRIT_TXT, DISP_TXT as OBL_DISP_TXT } from "../catalogos-labels";
@@ -81,6 +82,7 @@ function NuevoServicioModal({ roles, setRoles, onOk, onClose }: {
   const [valor, setValor] = useState("");
   const [vendedor, setVendedor] = useState("");
   const [pct, setPct] = useState("");
+  const [descripcion, setDescripcion] = useState("");   // texto libre del servicio (se guarda en `nota`)
   const periodoOk = /^\d{4}-\d{2}$/.test(periodo.trim());
   const puede = !!rol && periodoOk;
   const crear = () => {
@@ -88,7 +90,7 @@ function NuevoServicioModal({ roles, setRoles, onOk, onClose }: {
     onOk({
       rol_servicio_id: rol, forma_facturacion: forma, periodo: periodo.trim(),
       valor_servicio: valor.replace(/\D/g, "") || null, vendedor,
-      pct_comision: pct.trim() || null, nota: "", archivo_propuesta: "",
+      pct_comision: pct.trim() || null, nota: descripcion.trim(), archivo_propuesta: "",
       ruta_trabajo: "", facturacion_id: null,
     });
   };
@@ -101,6 +103,10 @@ function NuevoServicioModal({ roles, setRoles, onOk, onClose }: {
         <div className="f"><label>Rol del servicio</label>
           <CatSelect path="rol-servicio" items={roles} onItems={(n) => setRoles((p) => [...p, n])}
             value={rol} onChange={(v) => setRol(v as number | null)} />
+        </div>
+        <div className="f"><label>Descripción</label>
+          <textarea value={descripcion} rows={2} style={{ resize: "vertical" }}
+            placeholder="Detalle del servicio…" onChange={(e) => setDescripcion(e.target.value)} />
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div className="f"><label>Forma de Cobro</label>
@@ -287,6 +293,121 @@ function ClavesDianModal({ cliente, onClose }: { cliente: ClienteListItem; onClo
   );
 }
 
+// ---------------------------------------------- Archivos del cliente (OneDrive por Graph)
+type ArxCarpeta = { id: number; tipo: string; nombre: string; drive_id: string; item_id: string; actualizado_por?: string };
+type ArxNodo = { name: string; drive_id: string; item_id: string; es_carpeta: boolean; size: number; download_url?: string };
+const ARX_TIPO: Record<string, string> = { trabajo: "Trabajo", facturas_venta: "Facturas de venta" };
+const arxTipo = (t: string) => ARX_TIPO[t] || t;
+const arxSize = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+
+function ArchivosClienteModal({ cliente, puede, onClose }: { cliente: ClienteListItem; puede: (c: string) => boolean; onClose: () => void }) {
+  const toast = useToast();
+  const [carpetas, setCarpetas] = useState<ArxCarpeta[] | null>(null);
+  const [sel, setSel] = useState<ArxCarpeta | null>(null);
+  const [stack, setStack] = useState<{ item_id: string; name: string }[]>([]);
+  const [cont, setCont] = useState<{ carpetas: ArxNodo[]; archivos: ArxNodo[] } | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [vinc, setVinc] = useState(false);
+  const [enlace, setEnlace] = useState("");
+  const [tipo, setTipo] = useState("trabajo");
+  const [guardando, setGuardando] = useState(false);
+  const puedeEditar = puede("clientes.editar");
+
+  const listar = async (c: ArxCarpeta, stk: { item_id: string; name: string }[]) => {
+    setCargando(true);
+    const iid = stk.length ? stk[stk.length - 1].item_id : "";
+    try { setCont(await api.get(`/clientes/${cliente.id}/archivos?carpeta_id=${c.id}&item_id=${encodeURIComponent(iid)}`)); }
+    catch (e: any) { toast(e.message, true); setCont({ carpetas: [], archivos: [] }); }
+    finally { setCargando(false); }
+  };
+  const elegir = (c: ArxCarpeta) => { setSel(c); const stk = [{ item_id: "", name: c.nombre }]; setStack(stk); listar(c, stk); };
+  const cargarCarpetas = async (autoSel = true) => {
+    try {
+      const cs: ArxCarpeta[] = await api.get(`/clientes/${cliente.id}/carpetas`);
+      setCarpetas(cs);
+      if (autoSel && cs.length) elegir(cs.find((c) => c.tipo === "trabajo") || cs[0]);
+      else if (!cs.length) { setSel(null); setCont(null); setStack([]); }
+    } catch (e: any) { toast(e.message, true); setCarpetas([]); }
+  };
+  useEffect(() => { cargarCarpetas(); }, []); // eslint-disable-line
+
+  const entrar = (n: ArxNodo) => { if (!sel) return; const stk = [...stack, { item_id: n.item_id, name: n.name }]; setStack(stk); listar(sel, stk); };
+  const irA = (idx: number) => { if (!sel) return; const stk = stack.slice(0, idx + 1); setStack(stk); listar(sel, stk); };
+  const abrir = (n: ArxNodo) => api.openPdf(`/clientes/${cliente.id}/archivos/abrir?drive_id=${encodeURIComponent(n.drive_id)}&item_id=${encodeURIComponent(n.item_id)}`).catch((e: any) => toast(e.message, true));
+
+  const vincular = async () => {
+    if (!enlace.trim()) { toast("Pegá el vínculo de OneDrive de la carpeta", true); return; }
+    setGuardando(true);
+    try { await api.post(`/clientes/${cliente.id}/carpetas`, { enlace: enlace.trim(), tipo }); setVinc(false); setEnlace(""); toast("Carpeta vinculada"); await cargarCarpetas(); }
+    catch (e: any) { toast(e.message, true); }
+    finally { setGuardando(false); }
+  };
+  const desvincular = async (c: ArxCarpeta) => {
+    try { await api.del(`/clientes/${cliente.id}/carpetas/${c.id}`); toast("Carpeta desvinculada"); if (sel?.id === c.id) { setSel(null); setCont(null); setStack([]); } await cargarCarpetas(false); }
+    catch (e: any) { toast(e.message, true); }
+  };
+
+  return (
+    <Modal title={`Archivos — ${cliente.nombre}`} sub={cliente.num_id} icon="folder" size="lg" onClose={onClose}>
+      <div className="arx">
+        <div className="arx-tabs">
+          {(carpetas || []).map((c) => (
+            <span key={c.id} className={"arx-chip" + (sel?.id === c.id ? " on" : "")}>
+              <button className="arx-chip-b" onClick={() => elegir(c)}><Icon name="folder" size={13} />{arxTipo(c.tipo)}</button>
+              {puedeEditar && <button className="arx-x" title="Desvincular carpeta" onClick={() => desvincular(c)}><Icon name="trash" size={12} /></button>}
+            </span>
+          ))}
+          {puedeEditar && !vinc && <button className="btn sm" onClick={() => setVinc(true)}><Icon name="plus" size={13} />Vincular carpeta</button>}
+          {carpetas === null && <span className="hint">Cargando…</span>}
+        </div>
+
+        {vinc && (
+          <div className="arx-vinc">
+            <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              <option value="trabajo">Trabajo</option>
+              <option value="facturas_venta">Facturas de venta</option>
+            </select>
+            <input value={enlace} onChange={(e) => setEnlace(e.target.value)} placeholder="Pegá el «Copiar vínculo» de la carpeta en OneDrive…" autoFocus
+              onKeyDown={(e) => { if (e.key === "Enter") vincular(); }} />
+            <button className="btn primary sm" disabled={guardando} onClick={vincular}>{guardando ? "Vinculando…" : "Vincular"}</button>
+            <button className="btn sm" onClick={() => { setVinc(false); setEnlace(""); }}>Cancelar</button>
+          </div>
+        )}
+
+        {sel ? (
+          <>
+            <div className="arx-bc">
+              {stack.map((s, i) => (
+                <span key={i} className="arx-bcseg">
+                  {i > 0 && <Icon name="chevron-right" size={12} />}
+                  <button className="arx-crumb" disabled={i === stack.length - 1} onClick={() => irA(i)}>{s.name}</button>
+                </span>
+              ))}
+            </div>
+            <div className="arx-list">
+              {cargando ? <div className="arx-empty">Cargando…</div>
+                : cont && (cont.carpetas.length || cont.archivos.length) ? <>
+                  {cont.carpetas.map((n) => (
+                    <button key={n.item_id} className="arx-item" onClick={() => entrar(n)}>
+                      <Icon name="folder" size={16} /><span className="arx-nm">{n.name}</span><Icon name="chevron-right" size={13} />
+                    </button>
+                  ))}
+                  {cont.archivos.map((n) => (
+                    <button key={n.item_id} className="arx-item arx-file" onClick={() => abrir(n)}>
+                      <Icon name="file" size={16} /><span className="arx-nm">{n.name}</span><span className="arx-sz">{arxSize(n.size)}</span>
+                    </button>
+                  ))}
+                </> : <div className="arx-empty">Carpeta vacía.</div>}
+            </div>
+          </>
+        ) : carpetas && carpetas.length === 0 && !vinc
+          ? <div className="arx-empty">Sin carpeta vinculada.</div>
+          : null}
+      </div>
+    </Modal>
+  );
+}
+
 const DEPTOS: Record<string, string> = {
   "05": "Antioquia", "08": "Atlántico", "11": "Bogotá D.C.", "13": "Bolívar", "15": "Boyacá",
   "17": "Caldas", "18": "Caquetá", "19": "Cauca", "20": "Cesar", "23": "Córdoba", "25": "Cundinamarca",
@@ -355,6 +476,7 @@ export function Clientes({ esSuper, esAdmin, puede, active = true }: { esSuper: 
   const [edit, setEdit] = useState<Cliente | null>(null);
   const [verClaves, setVerClaves] = useState<ClienteListItem | null>(null);
   const [verDian, setVerDian] = useState<ClienteListItem | null>(null);
+  const [verArchivos, setVerArchivos] = useState<ClienteListItem | null>(null);
   const [software, setSoftware] = useState<CatItem[]>([]);
   const [roles, setRoles] = useState<CatItem[]>([]);
   const [obligTipos, setObligTipos] = useState<ObligTipo[]>([]);
@@ -449,17 +571,20 @@ export function Clientes({ esSuper, esAdmin, puede, active = true }: { esSuper: 
   // Menú de clic derecho (reemplaza la columna "Acciones", que crecía mucho).
   const menuItems = (r: ClienteListItem): MenuItem[] => {
     const top: MenuItem[] = [];      // Abrir ficha primero, separado del resto.
-    if (puede("clientes.editar")) top.push({ label: "Abrir ficha", icon: "edit", iconColor: "var(--primary)", onClick: () => abrir(r.id) });
+    if (puede("clientes.editar")) top.push({ label: "Abrir ficha", icon: "edit", onClick: () => abrir(r.id) });
     const rest: MenuItem[] = [];
     if (puede("claves.ver")) rest.push(
       { label: "Ver claves del cliente", icon: "lock", onClick: () => setVerClaves(r) },
-      { label: "Ver claves DIAN", icon: "landmark", iconColor: "var(--primary)", onClick: () => setVerDian(r) },
+      { label: "Ver claves DIAN", icon: "landmark", onClick: () => setVerDian(r) },
     );
+    if (puede("clientes.ver")) rest.push({ label: "Ver archivos", icon: "folder", onClick: () => setVerArchivos(r) });
     if (puede("clientes.editar")) rest.push({ label: "Comparar con RUT", icon: "upload", onClick: () => abrir(r.id, true) });
     if (top.length && rest.length) top.push({ sep: true, label: "" });
     return [...top, ...rest];
   };
   const { onContextMenu, menu } = useGridMenu({ rows, getKey: (r) => r.id, items: menuItems });
+  // Menú "Acciones" de la barra (agrupa Nuevo cliente + Nuevo desde RUT).
+  const [accMenu, setAccMenu] = useState<{ x: number; y: number } | null>(null);
 
   return (
     <>
@@ -475,7 +600,7 @@ export function Clientes({ esSuper, esAdmin, puede, active = true }: { esSuper: 
                   </button>
                 ))}
               </div>
-              {puede("clientes.crear") && <span className="gf-end"><button className="btn primary sm" onClick={() => { setAutoRut(false); setEdit(vacio()); }}><Icon name="plus" size={16} />Nuevo cliente</button></span>}
+              {puede("clientes.crear") && <span className="gf-end"><button className="btn primary sm" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setAccMenu({ x: b.left, y: b.bottom + 4 }); }}>Acciones<Icon name="chevron-down" size={15} /></button></span>}
             </>}
             onView={(rs) => setOrden(rs.map((r) => r.id))} />
         </div>
@@ -487,10 +612,16 @@ export function Clientes({ esSuper, esAdmin, puede, active = true }: { esSuper: 
       </div>
       {edit && <Ficha cliente={edit} autoRut={autoRut} software={software} setSoftware={setSoftware} roles={roles} setRoles={setRoles} obligTipos={obligTipos} setObligTipos={setObligTipos} resp={resp} tiposDoc={tiposDoc} setTiposDoc={setTiposDoc} respsCat={respsCat} setRespsCat={setRespsCat} emisores={emisores} esSuper={esSuper} esAdmin={esAdmin} veConf={esSuper || puede("clientes.ver_confidencial")} puedeEliminar={puede("clientes.eliminar")} puede={puede}
         prevId={vecino("prev") ?? null} nextId={vecino("next") ?? null} onGo={abrir} reload={load}
+        buscarPorNit={(nit) => { const d = (nit || "").replace(/\D/g, ""); const r = rows.find((x) => (x.num_id || "").replace(/\D/g, "") === d); return r ? { id: r.id, nombre: r.nombre } : null; }}
         onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
       {verClaves && <ClavesClienteModal cliente={verClaves} onClose={() => setVerClaves(null)} />}
       {verDian && <ClavesDianModal cliente={verDian} onClose={() => setVerDian(null)} />}
+      {verArchivos && <ArchivosClienteModal cliente={verArchivos} puede={puede} onClose={() => setVerArchivos(null)} />}
       {menu}
+      {accMenu && <ContextMenu x={accMenu.x} y={accMenu.y} onClose={() => setAccMenu(null)} items={[
+        { label: "Nuevo cliente", icon: "plus", onClick: () => { setAutoRut(false); setEdit(vacio()); } },
+        { label: "Nuevo desde RUT", icon: "upload", onClick: () => { setAutoRut(true); setEdit(vacio()); } },
+      ]} />}
     </>
   );
 }
@@ -519,7 +650,7 @@ const REP_CODES: [string, string][] = [
 // La regla de aplicabilidad DIAN vive SOLO en el backend (Maestros = fuente única):
 // el botón "Generar DIAN" consulta /clientes/derivar-preview para no duplicarla aquí.
 
-function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, obligTipos, setObligTipos, resp, tiposDoc, setTiposDoc, respsCat, setRespsCat, emisores, esSuper, esAdmin, veConf, puedeEliminar, puede, prevId, nextId, onGo, reload, onClose, onSaved }: {
+function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, obligTipos, setObligTipos, resp, tiposDoc, setTiposDoc, respsCat, setRespsCat, emisores, esSuper, esAdmin, veConf, puedeEliminar, puede, prevId, nextId, onGo, reload, buscarPorNit, onClose, onSaved }: {
   cliente: Cliente; autoRut?: boolean; software: CatItem[]; setSoftware: (fn: (p: CatItem[]) => CatItem[]) => void;
   roles: CatItem[]; setRoles: (fn: (p: CatItem[]) => CatItem[]) => void;
   obligTipos: ObligTipo[]; setObligTipos: (fn: (p: ObligTipo[]) => ObligTipo[]) => void; resp: Responsable[];
@@ -530,6 +661,7 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
   emisores: { id: number; nombre: string; prefijo: string }[];
   esSuper: boolean; esAdmin: boolean; veConf: boolean; puedeEliminar: boolean; puede: (c: string) => boolean;
   prevId?: number | null; nextId?: number | null; onGo?: (id: number) => void; reload?: () => void;
+  buscarPorNit?: (numId: string) => { id: number; nombre: string } | null;
   onClose: () => void; onSaved: () => void;
 }) {
   const toast = useToast();
@@ -629,11 +761,12 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
     .filter(({ s }) => !soloPend || !s.facturacion_id)
     .sort((a, b) => (a.s.periodo || "").localeCompare(b.s.periodo || ""));
   const srvCols: Column<{ s: Servicio; i: number }>[] = [
-    { key: "rol", label: "Rol del servicio", sortable: true, filterable: true, minWidth: "210px", value: (r) => rolName(r.s.rol_servicio_id) },
+    { key: "rol", label: "Rol del servicio", sortable: true, filterable: true, minWidth: "190px", value: (r) => rolName(r.s.rol_servicio_id) },
+    { key: "desc", label: "Descripción", sortable: true, filterable: true, width: "200px", minWidth: "140px", value: (r) => r.s.nota || "" },
     { key: "factura", label: "Factura", type: "status", sortable: true, filterable: true, width: "84px", align: "center", value: (r) => r.s.forma_facturacion || "" },
     { key: "periodo", label: "Periodo", sortable: true, filterable: true, align: "center", width: "100px", value: (r) => r.s.periodo || "" },
     { key: "valor", label: "Valor", type: "money", sortable: true, total: true, value: (r) => Number(r.s.valor_servicio) || 0, formatter: (v) => pesos(v as number), render: (r) => <span>{fmtMiles(r.s.valor_servicio) || "—"}</span> },
-    { key: "vendedor", label: "Vendedor", sortable: true, filterable: true, minWidth: "150px", value: (r) => r.s.vendedor || "" },
+    { key: "vendedor", label: "Vendedor", sortable: true, filterable: true, minWidth: "130px", value: (r) => r.s.vendedor || "" },
     { key: "pct", label: "% Com.", align: "right", width: "80px", sortable: true, value: (r) => Number(r.s.pct_comision) || 0, render: (r) => <span>{r.s.pct_comision ?? "—"}</span> },
     {
       key: "estado", label: "Estado", type: "status", align: "center", width: "92px", sortable: true, filterable: true,
@@ -830,10 +963,26 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
       const a = (actual || "").trim(), pr = (prop || "").trim();
       if (pr && pr !== a) out.push({ label, actual: a, propuesto: pr, apply, check: true });
     };
+    // Alta desde RUT: en un cliente NUEVO se traen también la identidad (tipo de
+    // contribuyente y Número ID), que en la edición de un cliente existente se
+    // omiten a propósito (no se re-teclea el NIT). Van PRIMERO para que la razón
+    // social lea el tipo ya resuelto.
+    if (nuevo) {
+      const cp: "Jur" | "Nat" | "" = p.tipo_contribuyente === "Jur" ? "Jur" : p.tipo_contribuyente === "Nat" ? "Nat" : "";
+      if (cp) {
+        const docDe = (pd: string, cur: string) => cp === "Jur" ? "NT" : (pd || (cur === "NT" ? "CC" : cur));
+        add("Tipo de contribuyente",
+          c.tipo_contribuyente === "Jur" ? "Jurídica" : "Natural",
+          cp === "Jur" ? "Jurídica" : "Natural",
+          (o) => ({ ...o, tipo_contribuyente: cp, tipo_documento: docDe(p.tipo_documento, o.tipo_documento) }));
+      }
+      add("Número ID", c.num_id, p.num_id, (o) => ({ ...o, num_id: p.num_id }));
+    }
     add("Razón social", c.razon_social, p.razon_social, (o) => ({ ...o, razon_social: p.razon_social, nombre: o.tipo_contribuyente === "Jur" ? p.razon_social : o.nombre }));
     add("Sigla", c.sigla, p.sigla, (o) => ({ ...o, sigla: p.sigla }));
-    // Persona natural: tipo de documento (25) y nombres (31-34)
-    add("Tipo de documento", c.tipo_documento, p.tipo_documento, (o) => ({ ...o, tipo_documento: p.tipo_documento }));
+    // Persona natural: tipo de documento (25) y nombres (31-34).
+    // En alta, el tipo de documento ya lo fija el renglón "Tipo de contribuyente".
+    if (!nuevo) add("Tipo de documento", c.tipo_documento, p.tipo_documento, (o) => ({ ...o, tipo_documento: p.tipo_documento }));
     add("Primer apellido", c.primer_apellido, p.primer_apellido, (o) => ({ ...o, primer_apellido: p.primer_apellido }));
     add("Segundo apellido", c.segundo_apellido, p.segundo_apellido, (o) => ({ ...o, segundo_apellido: p.segundo_apellido }));
     add("Primer nombre", c.primer_nombre, p.primer_nombre, (o) => ({ ...o, primer_nombre: p.primer_nombre }));
@@ -900,7 +1049,21 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
     setRutCargando(true);
     try {
       const p = await traer();
-      setRutNit({ leido: p.num_id || "", coincide: !p.num_id || p.num_id === c.num_id });
+      // Alta desde RUT: si el NIT leído ya está en el maestro, no se crea un
+      // duplicado (el backend lo rechaza con 409). Se ofrece abrir ese cliente.
+      if (nuevo && p.num_id && buscarPorNit) {
+        const ex = buscarPorNit(p.num_id);
+        if (ex) {
+          const r = await confirmar({
+            titulo: "Ese cliente ya existe",
+            mensaje: `El NIT ${p.num_id} ya está registrado como «${ex.nombre}». ¿Abrir su ficha (ahí puedes compararla con el RUT) en vez de crear uno nuevo?`,
+            confirmar: "Abrir ficha", cancelar: "Seguir aquí",
+          });
+          if (r === "si") onGo?.(ex.id);
+          return;   // el NIT es único: no se arma el diff para no intentar un alta que fallaría
+        }
+      }
+      setRutNit({ leido: p.num_id || "", coincide: nuevo || !p.num_id || p.num_id === c.num_id });
       const items = construirDiff(p);
       setRutItems(items);
       if (!items.length) toast("El RUT coincide con la ficha: sin diferencias.");
@@ -923,7 +1086,7 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
   // trabajo del cliente. El backend lee el PDF elegido y lo compara con la ficha.
   const compararRut = () => {
     if (rutCargando) return;
-    setExplorar({
+    explorarNativo({
       modo: "archivo", exts: ["pdf"], inicio: (c.ruta_trabajo || "").trim(),
       pick: (ruta) => procesarRut(() => api.get(`/clientes/rut/parse-path?path=${encodeURIComponent(ruta)}`)),
     });
@@ -934,7 +1097,7 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
     setRutItems(null); setRutNit(null);
     // Las obligaciones DIAN NO se tocan aquí: se revisan a mano con "Revisar
     // obligaciones" (pestaña Obligaciones). Nada cambia en silencio.
-    toast("Cambios aplicados. Revisa las obligaciones y pulsa «Guardar cambios».");
+    toast(`Cambios aplicados. Revisa las obligaciones y pulsa «${!cliente.id ? "Crear" : "Guardar cambios"}».`);
   };
   const colsRut: Column<RutDiff>[] = [
     { key: "check", label: "", width: "40px", align: "center", value: (it) => (it.check ? "1" : "0"),
@@ -945,7 +1108,16 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
     { key: "actual", label: "En la ficha", value: (it) => it.actual || "", render: (it) => <span className="cell-dash">{it.actual || "—"}</span> },
     { key: "propuesto", label: "En el RUT", value: (it) => it.propuesto || "", render: (it) => <span style={{ color: it.info ? "#E8A020" : "var(--primary)" }}>{it.propuesto}</span> },
   ];
-  const [explorar, setExplorar] = useState<{ modo: "carpeta" | "archivo"; key?: keyof Cliente; inicio?: string; exts?: string[]; pick?: (ruta: string) => void | Promise<void> } | null>(null);
+  // Selector NATIVO de Windows (reemplaza el Explorador propio). El backend guarda las
+  // rutas en forma portable (%OneDrive%) y las expande en cada equipo al leerlas.
+  const explorarNativo = async (o: { modo: "carpeta" | "archivo"; key?: keyof Cliente; inicio?: string; exts?: string[]; pick?: (ruta: string) => void | Promise<void> }) => {
+    try {
+      const ruta = o.modo === "carpeta" ? await pickFolder() : await pickFile({ exts: o.exts, dir: o.inicio });
+      if (!ruta) return;                 // canceló el diálogo
+      if (o.pick) { await o.pick(ruta); return; }
+      if (o.key) set(o.key, ruta);
+    } catch (e: any) { toast(e?.message || "No se pudo abrir el selector", true); }
+  };
 
   const guardarRaw = async (): Promise<boolean> => {
     if (c.email_responsable_cliente && !emailOk(c.email_responsable_cliente)) {
@@ -1087,6 +1259,11 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
                 <div className="f"><label>Código Rep.</label><select value={c.representante_codigo} disabled={!jur} onChange={(e) => set("representante_codigo", e.target.value)}><option value="">—</option>{REP_CODES.map(([cod, desc]) => <option key={cod} value={cod}>{cod} · {desc}</option>)}</select></div>
                 <div className="f"><label>Ejerce desde</label><input autoComplete="off" value={c.representante_desde} disabled={!jur} placeholder="AAAA-MM-DD" onChange={(e) => set("representante_desde", e.target.value)} /></div>
                 <div className="f" style={{ gridColumn: "span 4" }}><label>Nombre del RL</label><input autoComplete="off" value={c.representante_nombre} disabled={!jur} onChange={(e) => set("representante_nombre", e.target.value)} /></div>
+                {jur && c.id ? (
+                  <div className="f" style={{ gridColumn: "span 4" }}><label>Firma del representante legal</label>
+                    <FirmaUploader path={`/clientes/${c.id}/representante-firma`} puede={puede("clientes.editar")} nombre="la firma del representante legal" />
+                  </div>
+                ) : null}
               </div>
             </div>
             <div className="fieldgroup"><h4>Sigla, software y objeto social</h4>
@@ -1168,7 +1345,7 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 260px", gap: 16, marginTop: 12 }}>
                   <div className="f"><label>Ruta Propuesta Comercial
-                    <button type="button" className="lbl-ic" title="Buscar archivo…" onClick={() => setExplorar({ modo: "archivo", key: "archivo_propuesta" })}><Icon name="folder" size={14} /></button></label>
+                    <button type="button" className="lbl-ic" title="Buscar archivo…" onClick={() => explorarNativo({ modo: "archivo", key: "archivo_propuesta" })}><Icon name="folder" size={14} /></button></label>
                     <input value={c.archivo_propuesta} placeholder="ruta del archivo de propuesta…" onChange={(e) => set("archivo_propuesta", e.target.value)} />
                   </div>
                   <div className="f"><label>Emisor de la cuenta de cobro</label>
@@ -1386,10 +1563,10 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
                   </div>
                 </div>
                 <div className="f wide" style={{ marginTop: 12 }}><label>Ruta de trabajo del cliente</label>
-                  <div className="filebox"><input value={c.ruta_trabajo} placeholder="carpeta de trabajo…" onChange={(e) => set("ruta_trabajo", e.target.value)} /><button type="button" className="btn sm" title="Buscar carpeta" onClick={() => setExplorar({ modo: "carpeta", key: "ruta_trabajo" })}><Icon name="folder" size={14} />Examinar…</button></div>
+                  <div className="filebox"><input value={c.ruta_trabajo} placeholder="carpeta de trabajo…" onChange={(e) => set("ruta_trabajo", e.target.value)} /><button type="button" className="btn sm" title="Buscar carpeta" onClick={() => explorarNativo({ modo: "carpeta", key: "ruta_trabajo" })}><Icon name="folder" size={14} />Examinar…</button></div>
                 </div>
                 <div className="f wide" style={{ marginTop: 12 }}><label>Archivo base (Generador)</label>
-                  <div className="filebox"><input value={c.ruta_generador} placeholder="archivo base del cliente (Generador de Mvto Contable)…" onChange={(e) => set("ruta_generador", e.target.value)} /><button type="button" className="btn sm" title="Buscar archivo" onClick={() => setExplorar({ modo: "archivo", key: "ruta_generador", inicio: c.ruta_trabajo })}><Icon name="folder" size={14} />Examinar…</button></div>
+                  <div className="filebox"><input value={c.ruta_generador} placeholder="archivo base del cliente (Generador de Mvto Contable)…" onChange={(e) => set("ruta_generador", e.target.value)} /><button type="button" className="btn sm" title="Buscar archivo" onClick={() => explorarNativo({ modo: "archivo", key: "ruta_generador", inicio: c.ruta_trabajo })}><Icon name="folder" size={14} />Examinar…</button></div>
                 </div>
               </div>
             </>
@@ -1397,12 +1574,6 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
         </div>
       </div>
       </form>
-      {explorar && <Explorador modo={explorar.modo} inicio={explorar.inicio} exts={explorar.exts} onSelect={async (ruta) => {
-        if (explorar.pick) { await explorar.pick(ruta); return; }
-        // El backend guarda las rutas en forma portable (%OneDrive%) y las expande
-        // al OneDrive de cada equipo al leerlas; aquí solo tomamos la ruta elegida.
-        if (explorar.key) set(explorar.key, ruta);
-      }} onClose={() => setExplorar(null)} />}
       {claveEdit && (
         <ClaveModal portales={portalesCat} setPortales={setPortalesCat}
           clave={claveEdit === "new" ? null : claveEdit}
@@ -1434,7 +1605,7 @@ function Ficha({ cliente, autoRut, software, setSoftware, roles, setRoles, oblig
                  ? `El NIT del RUT (${rutNit.leido}) no coincide con el de la ficha (${c.num_id}). Verifica que sea el RUT correcto.`
                  : rutItems.length === 0
                    ? "El RUT coincide con la ficha; no hay cambios por aplicar."
-                   : `${rutItems.filter((it) => it.check).length} cambio(s) a aplicar · se traen a la ficha; luego «Guardar cambios».`}>
+                   : `${rutItems.filter((it) => it.check).length} cambio(s) a aplicar · se traen a la ficha; luego «${nuevo ? "Crear" : "Guardar cambios"}».`}>
           {rutItems.length === 0 ? (
             <div style={{ padding: 20, textAlign: "center", color: "var(--ink-2)" }}>No hay diferencias entre el RUT y la ficha. ✓</div>
           ) : (

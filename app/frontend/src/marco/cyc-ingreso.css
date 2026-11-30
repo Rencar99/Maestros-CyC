@@ -1,0 +1,121 @@
+/* ===========================================================================
+   Ingreso CyC — pantalla de entrada de los aplicativos de Cardona & Cardona.
+
+   Tarjeta centrada en dos columnas: a la izquierda la foto con el mosaico de
+   lo que hace la App; a la derecha la fecha, el formulario y el estado de las
+   conexiones. Debajo de 1100 px pasa a una sola columna.
+
+   Depende del Tema CyC para los colores (cyc-tema.css). Cada valor lleva su
+   respaldo, de modo que la hoja tambien sirve en un aplicativo que aun no lo
+   haya adoptado. Fuera de eso es autosuficiente: no se apoya en las clases
+   base de ningun aplicativo, para que la pantalla se vea igual en todos.
+
+   El contrato del marcado esta en ESTANDAR_INGRESO_CYC.md.
+   =========================================================================== */
+
+.lg-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--page,#f4f6fa);padding:20px;box-sizing:border-box}
+/* Los aplicativos en JS plano esconden la pantalla con el atributo `hidden`, y
+   el `display:flex` de arriba le gana al del navegador. */
+.lg-wrap[hidden]{display:none}
+.lg{width:100%;max-width:1440px;min-height:560px;height:min(760px,calc(100vh - 40px));background:var(--card,#fff);border-radius:24px;overflow:hidden;
+  padding:30px 30px 26px;box-sizing:border-box;display:grid;grid-template-columns:1.5fr .9fr;
+  box-shadow:0 32px 76px rgba(16,31,56,.22),0 4px 16px rgba(16,31,56,.10)}
+
+/* ---- Izquierda: la foto, el titular y el mosaico de capacidades ---- */
+.lg-hero{position:relative;overflow:hidden;background:#061d3d;color:#fff}
+.lg-hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.lg-hero-velo{position:absolute;inset:0;background:linear-gradient(120deg,rgba(6,29,61,.95) 0%,rgba(9,47,97,.86) 55%,rgba(9,47,97,.62) 100%)}
+.lg-hero-in{position:relative;z-index:1;height:100%;box-sizing:border-box;padding:34px 40px 28px;display:flex;flex-direction:column;gap:24px}
+.lg-hero-logo{width:170px;height:auto}
+.lg-hero-txt{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+.lg-kick{font-size:12px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;color:var(--gold,#f7931e)}
+.lg-hero-txt h1{margin:0;font-size:40px;line-height:1.06;font-weight:800;letter-spacing:-1px;max-width:820px}
+.lg-mods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:900px}
+.lg-mod{background:rgba(255,255,255,.95);color:#0f1b2d;border-radius:12px;padding:13px 14px;display:flex;flex-direction:column;gap:16px;box-shadow:0 8px 24px rgba(3,15,35,.25)}
+.lg-mod b{font-size:14px}
+.lg-mod-h{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:700;letter-spacing:1px;color:#092f61}
+.lg-sig{color:#fff;border-radius:5px;padding:2px 6px}
+.lg-sig.verde{background:#4f9a32}.lg-sig.azul{background:#3e6fae}.lg-sig.acero{background:#3e6086}
+.lg-sig.navy{background:#092f61}.lg-sig.oro{background:#f7931e;color:#1c1205}
+/* 1.1.0 - Ficha con imagen (Renzo, 29-nov-2026; referencia: Estados Financieros).
+   Cuatro fichas, cada una con un SVG en linea de 84x56 entre el encabezado y el nombre.
+   Colores fijos en el SVG: la ficha sigue blanca tambien en modo oscuro. Una ficha sin
+   imagen se ve igual que en la 1.0.0. */
+.lg-mod:has(>.lg-mod-img){gap:10px;padding:13px 14px 14px}
+.lg-mod:has(>.lg-mod-img) .lg-mod-h{gap:6px}
+.lg-mod-img{display:block;width:84px;height:56px}
+/* 1.1.1 - Iconos de sprite (<svg><use href="#i-..."></svg>), como los de las Apps en HTML
+   plano: no traen tamano ni color. Solo se tocan los que llevan <use>; los iconos de trazo
+   (fill="none") de las demas Apps quedan como estan. Lo reporto Estados Financieros. */
+.lg-inp>svg:has(>use),.lg-btn svg:has(>use),.lg-eye svg:has(>use){width:17px;height:17px;fill:currentColor}
+.lg-cx-cfg svg:has(>use){width:14px;height:14px;fill:currentColor}
+.lg-excl{font-size:12px;color:#b7c6dd}
+
+/* ---- Derecha: identidad de la App, fecha, formulario y conexiones ---- */
+.lg-panel{position:relative;overflow:hidden;box-sizing:border-box;padding:8px 18px 0 48px;display:flex;flex-direction:column;background:var(--card,#fff);min-height:0}
+.lg-agua{position:absolute;right:-120px;bottom:-90px;width:420px;opacity:.06;pointer-events:none}
+.lg-app{display:flex;align-items:center;gap:12px;position:relative;z-index:2}
+.lg-tema{margin-left:auto}
+.lg-app-ic{width:42px;height:42px;border-radius:11px;background:#fff;border:1px solid var(--line,#e3e8f0);display:grid;place-items:center;flex:none;box-shadow:0 4px 12px rgba(16,31,56,.10)}
+.lg-app-ic img{width:30px;height:30px;object-fit:contain}
+.lg-app b{display:block;font-size:14px;color:var(--ink,#0f1b2d)}
+.lg-app span span{display:block;font-size:12px;color:var(--ink-3,#7b8aa3)}
+.lg-fecha{margin-top:30px;display:flex;flex-direction:column;gap:4px;position:relative}
+.lg-dia{font-size:13px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--warn,#b4630a)}
+.lg-dd{font-size:40px;font-weight:800;color:var(--ink,#0f1b2d);line-height:1.05;letter-spacing:-.5px}
+.lg-sal{font-size:15px;color:var(--ink-3,#7b8aa3)}
+
+/* El formulario trae su propio campo, su boton y su ojo: no hereda del
+   aplicativo, para que la pantalla no cambie de un aplicativo a otro. */
+.lg-form{margin-top:24px;display:flex;flex-direction:column;gap:14px;position:relative}
+.lg-form .fld,.lg-fld{margin:0;display:flex;flex-direction:column;gap:7px;min-width:0}
+.lg-form label{font-size:12.5px;font-weight:600;color:var(--ink-2,#44536b)}
+.lg-inp{position:relative}
+.lg-inp>svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--ink-3,#7b8aa3);pointer-events:none;z-index:1}
+.lg-inp .inp,.lg-inp select,.lg-inp input{width:100%;min-width:0;box-sizing:border-box;height:48px;padding:0 12px 0 42px;
+  border:1px solid var(--line-2,#d5dde8);background:var(--card,#fff);color:var(--ink,#0f1b2d);
+  font-family:inherit;font-size:14.5px;border-radius:10px;outline:none}
+.lg-inp select{text-overflow:ellipsis}
+.lg-inp input{padding-right:46px}
+/* El ojo lo pone la pantalla; el de Edge sobraria al lado. */
+.lg-inp input::-ms-reveal,.lg-inp input::-ms-clear{display:none}
+.lg-inp .inp:focus,.lg-inp select:focus,.lg-inp input:focus{border-color:var(--nav-600,#3e6086);box-shadow:0 0 0 3px var(--info-bg,rgba(62,96,134,.14))}
+.lg-inp:focus-within>svg{color:var(--nav-600,#3e6086)}
+.lg-inp .pw-eye,.lg-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:grid;place-items:center;
+  width:30px;height:30px;border-radius:7px;cursor:pointer;background:var(--card-2,#f7f9fc);
+  border:1px solid var(--line-2,#d5dde8);color:var(--ink-2,#44536b);transition:.15s}
+.lg-inp .pw-eye:hover,.lg-eye:hover,.lg-inp .pw-eye.on,.lg-eye.on{background:var(--gold,#f7931e);border-color:var(--gold,#f7931e);color:#3a2a00}
+.lg-inp .pw-eye svg,.lg-eye svg{width:17px;height:17px}
+.lg-err,.login-err{color:var(--err,#d64545);font-size:12.5px}
+.lg-btn{width:100%;height:50px;border-radius:10px;margin-top:6px;gap:10px;
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:.15s;
+  border:1px solid var(--cta,#092f61);background:var(--cta,#092f61);color:#fff;
+  font-family:inherit;font-size:15px;font-weight:600}
+.lg-btn:hover:not(:disabled){background:var(--cta-h,#0d3d7d);border-color:var(--cta-h,#0d3d7d)}
+.lg-btn:disabled{opacity:.6;cursor:default}
+.lg-btn svg{width:17px;height:17px}
+
+/* ---- Conexiones: una linea por servicio, con el punto de estado ---- */
+.lg-cxs{margin-top:auto;position:relative;background:var(--page,#f4f6fa);border:1px solid var(--line,#e3e8f0);border-radius:14px;padding:14px 18px;display:flex;flex-direction:column;gap:9px}
+.lg-cxs-t{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--ink-3,#7b8aa3)}
+.lg-cx{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--ink,#0f1b2d)}
+.lg-cx-dot{width:9px;height:9px;border-radius:50%;background:var(--ink-3,#7b8aa3);flex:none}
+.lg-cx-e{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--ink-3,#7b8aa3)}
+.lg-cx.ok .lg-cx-dot{background:#4f9a32}.lg-cx.ok .lg-cx-e{color:var(--ok,#4f9a32)}
+.lg-cx.lento .lg-cx-dot{background:#f7931e}.lg-cx.lento .lg-cx-e{color:var(--warn,#b4630a)}
+.lg-cx.caido .lg-cx-dot{background:#d64545}.lg-cx.caido .lg-cx-e{color:var(--err,#d64545)}
+.lg-cx.esperando .lg-cx-dot{animation:lgPulse 1.2s ease-in-out infinite}
+@keyframes lgPulse{0%,100%{opacity:1} 50%{opacity:.35}}
+/* Boton al final de una linea (p. ej. el engranaje para cambiar de servidor).
+   Va en la linea para que siga alcanzable con la base caida. */
+.lg-cx-cfg{margin-left:8px;flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;
+  border:1px solid transparent;background:none;color:var(--ink-3,#7b8aa3);cursor:pointer;font-size:13px;line-height:1;transition:.15s}
+.lg-cx-cfg:hover{background:var(--card,#fff);border-color:var(--line-2,#d5dde8);color:var(--ink,#0f1b2d)}
+
+@media (max-width:1100px){
+  .lg{grid-template-columns:1fr;height:auto;padding:18px}
+  .lg-hero{min-height:200px}
+  .lg-hero-txt,.lg-mods,.lg-excl{display:none}
+  .lg-panel{padding:24px 8px 0}
+  .lg-cxs{margin-top:24px}
+}

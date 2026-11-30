@@ -108,12 +108,14 @@ def generar(data: GenerarIn, session: Session = Depends(get_session),
         if c.id in ocultos:                        # confidencial: supervisor O asignado
             continue
         rol = roles.get(sv.rol_servicio_id, "")
+        desc = (sv.nota or "").strip()   # descripción libre del servicio → se suma al concepto (la ve el cliente)
+        concepto = f"{' · '.join(p for p in (rol, desc) if p)} — {etiqueta}".strip(" —")
         valor = sv.valor_servicio or Decimal(0)
         forma = sv.forma_facturacion or "Fa"
         iva = (valor * Decimal("0.19")).quantize(Decimal("1")) if forma == "Fa" else Decimal(0)
         filas.append({
             "cliente_id": c.id, "num_id": c.num_id, "nombre": c.nombre,
-            "rol_servicio": rol, "concepto": f"{rol} — {etiqueta}".strip(" —"),
+            "rol_servicio": rol, "concepto": concepto,
             "valor": str(int(valor)), "forma": forma, "iva": str(int(iva)),
             "reteiva": "0", "periodicidad": "Mes", "observaciones": "",
         })

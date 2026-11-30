@@ -4,7 +4,7 @@ import { Icon, SecTitle, useConfirm, useToast } from "../ui";
 import { RolesPermisos } from "./RolesPermisos";
 import { ManualUsuario } from "../components/ManualUsuario";
 import { ServidorConfig } from "../components/ServidorConfig";
-import { Explorador } from "../components/Explorador";
+import { pickFolder } from "../lib/nativePicker";
 import { AutoTextarea } from "../components/AutoTextarea";
 
 /** Datos de pago (banco/cuenta/titular) + carpeta donde se guardan los PDF, que usan
@@ -14,7 +14,10 @@ function DatosCobroCard() {
   const [f, setF] = useState({ banco: "", tipo_cuenta: "Ahorros", numero_cuenta: "", titular: "", carpeta: "", nota_383: "" });
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
-  const [explorar, setExplorar] = useState(false);
+  const elegirCarpeta = async () => {
+    try { const r = await pickFolder(); if (r) set({ carpeta: r }); }
+    catch (e: any) { toast(e?.message || "No se pudo abrir el selector", true); }
+  };
   useEffect(() => {
     api.get("/config/cobro").then((d: any) => setF(d)).catch((e: any) => toast(e.message, true)).finally(() => setCargando(false));
   }, []); // eslint-disable-line
@@ -37,7 +40,7 @@ function DatosCobroCard() {
               <div className="f"><label>Titular</label><input value={f.titular} onChange={(e) => set({ titular: e.target.value })} placeholder="Ej. Cardona & Cardona Consultores S.A.S" /></div>
             </div>
             <div className="f" style={{ marginTop: 10 }}><label>Carpeta de las cuentas de cobro
-              <button type="button" className="lbl-ic" title="Elegir carpeta…" onClick={() => setExplorar(true)}><Icon name="folder" size={14} /></button></label>
+              <button type="button" className="lbl-ic" title="Elegir carpeta…" onClick={elegirCarpeta}><Icon name="folder" size={14} /></button></label>
               <input value={f.carpeta} onChange={(e) => set({ carpeta: e.target.value })} placeholder="Carpeta base donde se guardan los PDF (se organiza por año)" />
             </div>
             <div className="f" style={{ marginTop: 10 }}><label>Nota art. 383 ET</label>
@@ -52,7 +55,6 @@ function DatosCobroCard() {
           </>
         )}
       </div>
-      {explorar && <Explorador modo="carpeta" onSelect={(ruta) => set({ carpeta: ruta })} onClose={() => setExplorar(false)} />}
     </div>
   );
 }

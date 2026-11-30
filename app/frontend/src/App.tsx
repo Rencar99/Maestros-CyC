@@ -320,12 +320,6 @@ function Shell({ user, onUser }: { user: Responsable; onUser: (u: Responsable | 
                 {srvOk === false ? "Sin conexión" : "En línea"}
               </span>
             </div>
-          </div>
-          <div className="topbar-row">
-            <div>
-              <div className="tb-eyebrow">{GRUPO[page]}</div>
-              <h2>{TITLES[page][0]}</h2>
-            </div>
             <div className="tb-user" ref={uMenuRef}>
               <TemaMenu className="tb-tema" />
               <button className={"tb-who" + (uMenu ? " open" : "")} title={user.nombre}
@@ -345,6 +339,12 @@ function Shell({ user, onUser }: { user: Responsable; onUser: (u: Responsable | 
                   </button>
                 </div>
               )}
+            </div>
+          </div>
+          <div className="topbar-row">
+            <div>
+              <div className="tb-eyebrow">{GRUPO[page]}</div>
+              <h2>{TITLES[page][0]}</h2>
             </div>
           </div>
         </header>

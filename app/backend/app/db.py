@@ -119,6 +119,13 @@ def _ensure_columns() -> None:
         # Firma del emisor (data URI base64) para estamparla en la cuenta de cobro.
         conn.execute(text(
             "ALTER TABLE emisor ADD COLUMN IF NOT EXISTS firma VARCHAR NOT NULL DEFAULT ''"))
+        # Firma del firmante (contador/revisor = usuario) y del representante legal
+        # (cliente), data URI base64. La leen otras apps (p.ej. Estados Financieros) para
+        # estamparla en el PDF. Ver app/firmas.py (validación) y [[marco... firmas]].
+        conn.execute(text(
+            "ALTER TABLE usuario ADD COLUMN IF NOT EXISTS firma VARCHAR NOT NULL DEFAULT ''"))
+        conn.execute(text(
+            "ALTER TABLE cliente ADD COLUMN IF NOT EXISTS representante_firma VARCHAR NOT NULL DEFAULT ''"))
         # Foto del texto de la nota del art. 383 al generar la cuenta de cobro (editable en Datos de cobro).
         conn.execute(text(
             "ALTER TABLE cuentacobro ADD COLUMN IF NOT EXISTS nota_383_texto VARCHAR NOT NULL DEFAULT ''"))

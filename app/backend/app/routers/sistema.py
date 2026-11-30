@@ -6,8 +6,10 @@ El selector nativo de Windows se retiró: la UI usa el componente Explorador
 """
 from __future__ import annotations
 
+import base64
 import os
 import subprocess
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,6 +19,94 @@ from ..config import (EXPLORADOR_RAIZ, INSTALL_ROOT, VERSION,
 from ..deps import get_current_user
 
 router = APIRouter(prefix="/api/sistema", tags=["sistema"])
+
+# Diálogo nativo de Windows para elegir archivos/carpetas (estándar de las apps de la
+# firma, decisión de Renzo 29-nov-2026). Se abre en el equipo del backend → sirve porque
+# Maestros es local por-equipo. Un lock evita abrir dos diálogos con doble clic.
+# folderpicker.exe (IFileOpenDialog, el mismo del Explorador) vive junto a run.py.
+_picker_lock = threading.Lock()
+_PICKER = Path(__file__).resolve().parents[2] / "folderpicker.exe"
+
+
+@router.get("/seleccionar-carpeta")
+def seleccionar_carpeta(_u=Depends(get_current_user)):
+    """Diálogo NATIVO de Windows (IFileOpenDialog) para elegir una carpeta; devuelve
+    ``{"path": "..."}`` (vacío si cancela). Sin consola (app de ventana)."""
+    if os.name != "nt":
+        raise HTTPException(400, "El selector nativo solo corre en Windows.")
+    if not _PICKER.is_file():
+        raise HTTPException(500, "No se encontró el selector de carpeta (folderpicker.exe).")
+    if not _picker_lock.acquire(blocking=False):
+        return {"path": ""}   # ya hay un diálogo abierto
+    try:
+        res = subprocess.run([str(_PICKER)], capture_output=True, text=True,
+                             timeout=300, creationflags=0x08000000)  # CREATE_NO_WINDOW
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f"No se pudo abrir el selector de carpeta: {exc}")
+    finally:
+        _picker_lock.release()
+    return {"path": (res.stdout or "").strip()}
+
+
+@router.get("/seleccionar-archivos")
+def seleccionar_archivos(dir: str = "", titulo: str = "", filtro: str = "",
+                         multiple: bool = False, _u=Depends(get_current_user)):
+    """Diálogo NATIVO de Windows para elegir uno o varios archivos; devuelve las rutas
+    absolutas (``{"paths": [...]}``, vacío si cancela). Sin consola (ventana oculta).
+    El form invisible TopMost se trae al frente para que el diálogo no quede detrás del
+    navegador."""
+    if os.name != "nt":
+        raise HTTPException(400, "El selector nativo solo corre en Windows.")
+    if not _picker_lock.acquire(blocking=False):
+        return {"paths": []}   # ya hay un diálogo abierto
+    init = (dir or "").replace("'", "''")
+    ps = "\n".join([
+        "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8",
+        "Add-Type -AssemblyName System.Windows.Forms",
+        "Add-Type -AssemblyName System.Drawing",
+        "$sig = @'",
+        '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);',
+        '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
+        '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr p);',
+        '[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();',
+        '[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool f);',
+        '[DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);',
+        "'@",
+        "$W = Add-Type -MemberDefinition $sig -Name Fg -Namespace Native -PassThru",
+        "$o = New-Object System.Windows.Forms.Form",
+        "$o.TopMost = $true; $o.StartPosition = 'CenterScreen'",
+        "$o.Size = New-Object System.Drawing.Size(1,1); $o.Opacity = 0; $o.ShowInTaskbar = $false",
+        "$o.Add_Shown({",
+        "  $fg = $W::GetForegroundWindow()",
+        "  $tid = $W::GetWindowThreadProcessId($fg, [IntPtr]::Zero)",
+        "  $cur = $W::GetCurrentThreadId()",
+        "  [void]$W::AttachThreadInput($tid, $cur, $true)",
+        "  [void]$W::SetForegroundWindow($o.Handle)",
+        "  [void]$W::BringWindowToTop($o.Handle)",
+        "  [void]$W::AttachThreadInput($tid, $cur, $false)",
+        "})",
+        "$o.Show(); [System.Windows.Forms.Application]::DoEvents()",
+        "$d = New-Object System.Windows.Forms.OpenFileDialog",
+        f"$d.Multiselect = ${'true' if multiple else 'false'}",
+        "$d.Title = '{}'".format((titulo or "Selecciona el archivo").replace("'", "''")),
+        *(["$d.Filter = '{}'".format(filtro.replace("'", "''"))] if filtro else []),
+        f"$d.InitialDirectory = '{init}'",
+        "$r = $d.ShowDialog($o)",
+        "$o.Close()",
+        'if ($r -eq [System.Windows.Forms.DialogResult]::OK) { $d.FileNames -join "`n" }',
+    ])
+    b64 = base64.b64encode(ps.encode("utf-16-le")).decode()
+    flags = 0x08000000   # CREATE_NO_WINDOW
+    try:
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-EncodedCommand", b64],
+            capture_output=True, text=True, encoding="utf-8", timeout=300, creationflags=flags)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f"No se pudo abrir el selector de archivos: {exc}")
+    finally:
+        _picker_lock.release()
+    paths = [p.strip() for p in (res.stdout or "").splitlines() if p.strip()]
+    return {"paths": paths}
 
 
 @router.get("/actualizacion")
@@ -78,101 +168,6 @@ def ruta_portable(ruta: str = "", _u=Depends(get_current_user)):
     return {"ruta": _ruta_portable(ruta)}
 
 
-def _dentro_de_raiz(p: Path, raiz: Path) -> bool:
-    try:
-        p.resolve().relative_to(raiz)
-        return True
-    except (ValueError, OSError):
-        return p.resolve() == raiz
-
-
-def _fecha(ts: float) -> str:
-    from datetime import datetime
-    try:
-        return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
-    except (OverflowError, OSError, ValueError):
-        return ""
-
-
-def _tamano(n: int) -> str:
-    x = float(n)
-    for u in ("B", "KB", "MB", "GB"):
-        if x < 1024 or u == "GB":
-            return f"{int(x)} {u}" if u == "B" else f"{x:.1f} {u}"
-        x /= 1024
-    return f"{x:.1f} GB"
-
-
-def _unidades() -> list:
-    """Unidades disponibles del equipo (C:\\, D:\\, …) para el modo libre."""
-    import string
-    out = []
-    for letra in string.ascii_uppercase:
-        d = f"{letra}:\\"
-        if os.path.exists(d):
-            out.append({"nombre": d, "ruta": d, "modificado": ""})
-    return out
-
-
-def _listar(actual: Path, solo_carpetas: bool) -> tuple[list, list]:
-    carpetas, archivos = [], []
-    try:
-        for e in sorted(actual.iterdir(), key=lambda p: p.name.lower()):
-            if e.name.startswith((".", "~$")):
-                continue
-            try:
-                st = e.stat()
-                if e.is_dir():
-                    carpetas.append({"nombre": e.name, "ruta": str(e),
-                                     "modificado": _fecha(st.st_mtime)})
-                elif not solo_carpetas and e.is_file():
-                    ext = e.suffix.lstrip(".").upper()
-                    archivos.append({"nombre": e.name, "ruta": str(e),
-                                     "modificado": _fecha(st.st_mtime),
-                                     "tipo": ext or "Archivo", "tamano": _tamano(st.st_size)})
-            except OSError:
-                continue
-    except (PermissionError, OSError):
-        pass
-    return carpetas, archivos
-
-
-@router.get("/explorar")
-def explorar(ruta: str = "", solo_carpetas: bool = False, libre: bool = False,
-             _u=Depends(get_current_user)):
-    """Explorador del almacenamiento del servidor. Por defecto LIMITADO a
-    EXPLORADOR_RAIZ; con ``libre=true`` navega todo el equipo (unidades incluidas)."""
-    # Expandir tokens (%OneDrive%…) y ~ para que una ruta portable guardada
-    # (ruta_trabajo = %OneDrive%\…) abra en la carpeta correcta de ESTE equipo.
-    if ruta and ruta != "::equipo::":
-        ruta = os.path.expanduser(os.path.expandvars(ruta))
-    if libre:
-        # Navega todo el equipo. Arranca en la carpeta de la firma (cómodo) pero
-        # deja subir hasta las unidades. Sentinela "::equipo::" = lista de unidades.
-        raiz = Path(EXPLORADOR_RAIZ).resolve()
-        unidades = {"ruta": "", "padre": "", "raiz": "", "es_raiz": True,
-                    "carpetas": _unidades(), "archivos": []}
-        if ruta == "::equipo::":
-            return unidades
-        if not ruta:
-            actual = raiz if raiz.is_dir() else None
-        else:
-            actual = Path(ruta).resolve()
-        if actual is None or not actual.is_dir():
-            return unidades
-        carpetas, archivos = _listar(actual, solo_carpetas)
-        es_drive_root = actual.parent == actual         # C:\ ← subir vuelve a las unidades
-        padre = "::equipo::" if es_drive_root else str(actual.parent)
-        return {"ruta": str(actual), "padre": padre, "raiz": str(raiz), "es_raiz": False,
-                "carpetas": carpetas, "archivos": archivos}
-
-    raiz = Path(EXPLORADOR_RAIZ).resolve()
-    if not raiz.is_dir():
-        raise HTTPException(500, f"La raíz del explorador no existe: {EXPLORADOR_RAIZ}")
-    actual = Path(ruta).resolve() if ruta else raiz
-    if not actual.is_dir() or not _dentro_de_raiz(actual, raiz):
-        actual = raiz
-    carpetas, archivos = _listar(actual, solo_carpetas)
-    padre = "" if actual == raiz else str(actual.parent)
-    return {"ruta": str(actual), "padre": padre, "raiz": str(raiz),
-            "es_raiz": actual == raiz, "carpetas": carpetas, "archivos": archivos}
+# El Explorador HTML propio (endpoint /explorar + su UI) se RETIRÓ el 29-nov-2026:
+# el estándar de la firma es el diálogo NATIVO de Windows (seleccionar-carpeta /
+# seleccionar-archivos, arriba). EXPLORADOR_RAIZ queda como `dir` inicial sugerido.

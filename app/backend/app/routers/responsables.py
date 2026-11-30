@@ -16,6 +16,7 @@ from ..db import get_session
 from ..deps import ADMIN_PERMISOS, get_current_user, require_perm
 from ..models import (Cliente, ReasignacionCorreo, ReasignacionItem, ReasignacionLote,
                       Rol, RolPermiso, Usuario, UsuarioFormulario)
+from ..firmas import FirmaIn, resolver_firma
 from ..schemas import ResponsableCreate, ResponsableRead, ResponsableUpdate
 from ..scope import cliente_liviano, confid_ocultos
 from ..security import decrypt, encrypt, hash_password
@@ -120,6 +121,35 @@ def actualizar(uid: int, data: ResponsableUpdate, base: Optional[str] = None,
     session.commit()
     session.refresh(u)
     return _read(u)
+
+
+@router.get("/{uid:int}/firma")
+def obtener_firma(uid: int, session: Session = Depends(get_session),
+                  _u=Depends(get_current_user)):
+    """Firma del firmante (data URI base64), para la vista previa de la ficha. Fuera
+    del ``ResponsableRead`` a propósito: pesa y no se lee en la grilla."""
+    u = session.get(Usuario, uid)
+    if not u:
+        raise HTTPException(404, "Responsable no encontrado")
+    return {"firma": u.firma or ""}
+
+
+@router.put("/{uid:int}/firma")
+def set_firma(uid: int, data: FirmaIn, base: Optional[str] = None,
+              session: Session = Depends(get_session),
+              admin: Usuario = Depends(require_perm("responsables.editar"))):
+    """Carga/reemplaza (o quita, si viene vacío) la firma del firmante. Solo quien
+    administra Maestros. Valida PNG/JPG ≤500KB (ver ``firmas.validar_firma``)."""
+    u = session.get(Usuario, uid)
+    if not u:
+        raise HTTPException(404, "Responsable no encontrado")
+    exigir_sin_conflicto(base, u.actualizado_at, u.nombre, u.actualizado_por)
+    u.firma = resolver_firma(data)
+    u.actualizado_at = datetime.utcnow()
+    u.actualizado_por = admin.usuario or admin.nombre
+    session.add(u)
+    session.commit()
+    return {"ok": True, "tiene_firma": bool(u.firma)}
 
 
 @router.get("/{uid:int}/password")

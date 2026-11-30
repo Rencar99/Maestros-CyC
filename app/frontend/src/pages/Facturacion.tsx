@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { api } from "../api";
 import { useActiveReload } from "../useActiveReload";
 import { Icon, numInt, pesos, useConfirm, useToast } from "../ui";
-import { Explorador } from "../components/Explorador";
+import { pickFolder } from "../lib/nativePicker";
 import { Column, DataGrid } from "../components/DataGrid";
 import { Modal, minDock } from "../components/Modal";
 import { RespCombo } from "../components/RespCombo";
@@ -58,10 +58,17 @@ export function Facturacion({ usuario, puede, active = true, goFacturacion }: { 
   const [valCab, setValCab] = useState<Cab | null>(null);   // facturación en validación
   const [valRep, setValRep] = useState<any>(null);          // reporte de validación
   const [valCarpeta, setValCarpeta] = useState("");         // carpeta elegida
-  const [valPicker, setValPicker] = useState(false);        // explorador de carpeta abierto
   const [validando, setValidando] = useState(false);
   const [importar, setImportar] = useState(false);          // modal importar cobros desde Excel
-  const valPicked = useRef(false);                          // ¿se eligió carpeta? (evita cancelar al cerrar el picker)
+  // Selector NATIVO de carpeta (reemplaza el Explorador propio): al elegir, valida.
+  const pedirCarpetaYValidar = async (cab: Cab) => {
+    let ruta = "";
+    try { ruta = await pickFolder(); }
+    catch (e: any) { toast(e?.message || "No se pudo abrir el selector", true); return; }
+    if (!ruta) return;                 // canceló el diálogo
+    setValCab(cab); setValRep(null); setValCarpeta(ruta);
+    validarCarpeta(cab.id, ruta);
+  };
   const conRete = (it: any): Fila => ({ ...it, rete: num(it.reteiva) > 0, _uid: nuevoUid() });
 
   const cargarLista = () => api.get("/facturacion").then(setCabs).catch((e) => toast(e.message, true));
@@ -263,18 +270,15 @@ export function Facturacion({ usuario, puede, active = true, goFacturacion }: { 
               </span>}
               actions={(c) => <>
                 {puede("facturacion.aprobar") && <button className={"act-btn " + (c.aprobada_at ? "aprob-on" : "aprob")} title={c.aprobada_at ? "Quitar aprobación" : "Aprobar facturación del mes"} onClick={() => aprobar(c)}><Icon name={c.aprobada_at ? "check-circle" : "check"} size={15} /></button>}
-                {puede("facturacion.validar") && <button className="act-btn val" title="Validar contra facturas emitidas (XML)" onClick={() => { setValCab(c); setValRep(null); setValCarpeta(""); valPicked.current = false; setValPicker(true); }}><Icon name="clipboard-check" size={15} /></button>}
+                {puede("facturacion.validar") && <button className="act-btn val" title="Validar contra facturas emitidas (XML)" onClick={() => pedirCarpetaYValidar(c)}><Icon name="clipboard-check" size={15} /></button>}
                 <button className="act-btn edit" title="Abrir" onClick={() => abrir(c.id)}><Icon name="edit" size={15} /></button>
                 {puede("facturacion.eliminar") && <button className="act-btn del" title="Eliminar" onClick={() => eliminar(c.id, c.etiqueta)}><Icon name="trash" size={15} /></button>}
               </>} />
           </div>
           <div className="gframe-foot">{cabs.length} facturación{cabs.length === 1 ? "" : "es"} guardada{cabs.length === 1 ? "" : "s"}</div>
         </div>
-        {valPicker && valCab && <Explorador modo="carpeta"
-          onSelect={(ruta) => { valPicked.current = true; setValPicker(false); setValCarpeta(ruta); validarCarpeta(valCab.id, ruta); }}
-          onClose={() => { setValPicker(false); if (!valPicked.current) setValCab(null); }} />}
-        {valCab && !valPicker && <ValidarModal cab={valCab} rep={valRep} validando={validando} carpeta={valCarpeta}
-          onRepick={() => setValPicker(true)} onClose={() => { setValCab(null); setValRep(null); setValCarpeta(""); }} />}
+        {valCab && <ValidarModal cab={valCab} rep={valRep} validando={validando} carpeta={valCarpeta}
+          onRepick={() => pedirCarpetaYValidar(valCab)} onClose={() => { setValCab(null); setValRep(null); setValCarpeta(""); }} />}
         {importar && <ImportarCobros onClose={() => setImportar(false)} onListo={() => { setImportar(false); cargarLista(); }} />}
       </div>
     );
