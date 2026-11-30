@@ -342,6 +342,8 @@ export function GestionCxc({ puede, active }: { puede: (c: string) => boolean; a
   const [enviar, setEnviar] = useState<Row | null>(null);
   const [wa, setWa] = useState<Row | null>(null);
   const [bulk, setBulk] = useState<{ tipo?: string } | null>(null);  // popover programar lote
+  const [cuenta, setCuenta] = useState<Row | null>(null);            // estado de cuenta (modal)
+  const [factura, setFactura] = useState<string | null>(null);       // PDF de factura
 
   const cargar = () => {
     setCargando(true);
@@ -429,6 +431,23 @@ export function GestionCxc({ puede, active }: { puede: (c: string) => boolean; a
     </select>
   ) : null;
 
+  // Menú de clic derecho (reemplaza la columna de acciones). Mismo repertorio
+  // que la vista Cartera: Gestión de cobro · Estado de cuenta · PDF · Correo · WP.
+  const menuItems = (r: Row): MenuItem[] => {
+    const top: MenuItem[] = [];
+    if (puedeEditar) top.push({ label: "Gestión de cobro", icon: "edit", onClick: () => setGestion(r) });
+    const rest: MenuItem[] = [];
+    rest.push({ label: "Estado de cuenta", icon: "list", onClick: () => setCuenta(r) });
+    if (r.factura_unica) { const fu = r.factura_unica; rest.push({ label: "Ver factura (PDF)", icon: "file", onClick: () => setFactura(fu) }); }
+    if (puedeEditar) rest.push(
+      { label: "Enviar por correo", icon: "mail", onClick: () => setEnviar(r) },
+      { label: "Enviar por WhatsApp", icon: "whatsapp", onClick: () => setWa(r) },
+    );
+    if (top.length && rest.length) top.push({ sep: true, label: "" });
+    return [...top, ...rest];
+  };
+  const { onContextMenu, menu } = useGridMenu({ rows: filtered, getKey: (r) => r.nit, items: menuItems });
+
   return (
     <div className="card gframe">
       <div className="card-h" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -440,17 +459,14 @@ export function GestionCxc({ puede, active }: { puede: (c: string) => boolean; a
       </div>
       <div className="gframe-body">
         {vista === "lista" ? (
+          <div onContextMenu={onContextMenu} style={{ display: "contents" }}>
           <DataGrid columns={cols} rows={filtered} getKey={(r) => r.nit} onView={setViewRows}
             label="Gestión de cartera" storageKey="cxc-cockpit" fitRows searchable exportable
             defaultTotals={["saldo"]} frozen={2}
             toolbar={<>{segTabs}{grupoSel}{grupoF && <button className="btn sm" onClick={() => setGrupoM(grupoF)} title="Gestión consolidada del grupo"><Icon name="briefcase" size={14} />Grupo consolidado</button>}</>}
             emptyLabel={cargando ? "Cargando…" : "No hay clientes con cartera en este filtro."}
-            onRowClick={(r) => setGestion(r)}
-            actions={(r) => <span className="cc-cell">
-              {puedeEditar && <button className="act-btn" title="Enviar por correo" onClick={() => setEnviar(r)}><Icon name="mail" size={15} /></button>}
-              {puedeEditar && <button className="act-btn act-wa" title="Enviar por WhatsApp" onClick={() => setWa(r)}><Icon name="whatsapp" size={15} /></button>}
-              {puedeEditar && <button className="act-btn" title="Gestión de cobro" onClick={() => setGestion(r)}><Icon name="edit" size={15} /></button>}
-            </span>} />
+            onRowClick={(r) => setGestion(r)} />
+          </div>
         ) : (
           <div className="cxc-board-wrap">
             <div className="cxc-kbtabs">{segTabs}{grupoSel}</div>
@@ -508,6 +524,9 @@ export function GestionCxc({ puede, active }: { puede: (c: string) => boolean; a
         presetTipo={bulk.tipo} presetSaldo={selSaldo} onClose={() => setBulk(null)} onSaved={() => { setBulk(null); limpiarSel(); cargar(); }} />}
       {enviar && <EnviarModal row={enviar} onClose={() => setEnviar(null)} onSent={cargar} />}
       {wa && <WaModal row={wa} onClose={() => setWa(null)} />}
+      {cuenta && <CuentaModal row={cuenta} puedeEditar={puedeEditar} onClose={() => setCuenta(null)} onSent={cargar} />}
+      {factura && <FacturaViewer documento={factura} onClose={() => setFactura(null)} />}
+      {menu}
     </div>
   );
 }

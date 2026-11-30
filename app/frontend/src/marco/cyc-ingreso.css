@@ -17,7 +17,10 @@
 /* Los aplicativos en JS plano esconden la pantalla con el atributo `hidden`, y
    el `display:flex` de arriba le gana al del navegador. */
 .lg-wrap[hidden]{display:none}
-.lg{width:100%;max-width:1440px;min-height:560px;height:min(760px,calc(100vh - 40px));background:var(--card,#fff);border-radius:24px;overflow:hidden;
+/* 1.2.0 - La tarjeta se llama .lg-card. El .lg suelto chocaba con cualquier clase `lg`
+   de la App (modales de Descargas y Maestros, chips del Calendario). Mientras cada App
+   cambia su marcado se acepta .lg, pero SOLO como hijo directo de .lg-wrap. */
+.lg-card,.lg-wrap>.lg{width:100%;max-width:1440px;min-height:560px;height:min(760px,calc(100vh - 40px));background:var(--card,#fff);border-radius:24px;overflow:hidden;
   padding:30px 30px 26px;box-sizing:border-box;display:grid;grid-template-columns:1.5fr .9fr;
   box-shadow:0 32px 76px rgba(16,31,56,.22),0 4px 16px rgba(16,31,56,.10)}
 
@@ -113,7 +116,7 @@
 .lg-cx-cfg:hover{background:var(--card,#fff);border-color:var(--line-2,#d5dde8);color:var(--ink,#0f1b2d)}
 
 @media (max-width:1100px){
-  .lg{grid-template-columns:1fr;height:auto;padding:18px}
+  .lg-card,.lg-wrap>.lg{grid-template-columns:1fr;height:auto;padding:18px}
   .lg-hero{min-height:200px}
   .lg-hero-txt,.lg-mods,.lg-excl{display:none}
   .lg-panel{padding:24px 8px 0}

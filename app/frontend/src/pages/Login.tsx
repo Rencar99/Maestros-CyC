@@ -93,7 +93,7 @@ export function Login({ onOk }: { onOk: (u: Responsable) => void }) {
 
   return (
     <div className="lg-wrap">
-      <div className="lg">
+      <div className="lg-card">
         <section className="lg-hero">
           <img src="/assets/login-hero.jpg" alt="" className="lg-hero-img" />
           <div className="lg-hero-velo" />
