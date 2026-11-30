@@ -970,6 +970,7 @@ export function AgendaCobro({ puede, active }: { puede: (c: string) => boolean; 
     { key: "asignado_nombre", label: "Asignado a", sortable: true, filterable: true, width: "160px", value: (a) => a.asignado_nombre || "" },
     { key: "instruccion", label: "Instrucción", minWidth: "220px", value: (a) => a.instruccion, tip: (a) => a.instruccion },
     ...(pend ? [] : [{ key: "resultado", label: "Resultado", minWidth: "220px", value: (a: Accion) => a.resultado, tip: (a: Accion) => a.resultado } as Column<Accion>]),
+    ...(pend ? [] : [{ key: "resuelto_nombre", label: "Resuelta por", width: "160px", value: (a: Accion) => a.resuelto_nombre || "" } as Column<Accion>]),
   ];
 
   const filtTabs = (
@@ -986,6 +987,20 @@ export function AgendaCobro({ puede, active }: { puede: (c: string) => boolean; 
     </select>
   ) : null;
 
+  // Menú de clic derecho (reemplaza la columna de acciones). Solo para acciones
+  // PENDIENTES; en hechas/canceladas no hay acciones (deja el menú nativo).
+  const menuItems = (a: Accion): MenuItem[] => {
+    if (a.estado !== "pendiente") return [];
+    const items: MenuItem[] = [];
+    if (puedeEditar) items.push({ label: "Ejecutar / registrar resultado", icon: "check", onClick: () => setCerrar(a) });
+    if (puedePrograma) items.push(
+      { label: "Editar / reasignar", icon: "edit", onClick: () => setProg(a) },
+      { label: "Cancelar acción", icon: "x", danger: true, onClick: () => cancelar(a) },
+    );
+    return items;
+  };
+  const { onContextMenu, menu } = useGridMenu({ rows, getKey: (a) => String(a.id), items: menuItems });
+
   return (
     <div className="card gframe">
       <div className="card-h" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -993,23 +1008,20 @@ export function AgendaCobro({ puede, active }: { puede: (c: string) => boolean; 
         {puedePrograma && <button className="btn primary sm" onClick={() => setProg("nueva")}><Icon name="plus" size={15} />Programar acción</button>}
       </div>
       <div className="gframe-body">
+        <div onContextMenu={onContextMenu} style={{ display: "contents" }}>
         <DataGrid columns={cols} rows={rows} getKey={(a) => String(a.id)}
           label="Agenda de cobro" storageKey="cxc-agenda" fitRows searchable exportable
           toolbar={<>{filtTabs}{scopeSel}</>}
           emptyLabel={cargando ? "Cargando…" : estado === "pendiente"
             ? (scope === "mias" ? "No tienes acciones de cobro pendientes." : "No hay acciones de cobro pendientes.")
-            : "Sin acciones en este estado."}
-          actions={(a) => (a.estado === "pendiente" ? <span className="cc-cell">
-            {puedeEditar && <button className="act-btn" title="Ejecutar / registrar resultado" onClick={() => setCerrar(a)}><Icon name="check" size={15} /></button>}
-            {puedePrograma && <button className="act-btn" title="Editar / reasignar" onClick={() => setProg(a)}><Icon name="edit" size={15} /></button>}
-            {puedePrograma && <button className="act-btn del" title="Cancelar acción" onClick={() => cancelar(a)}><Icon name="x" size={15} /></button>}
-          </span> : <span className="cxc-accion-cerr">{a.resuelto_nombre || "—"}</span>)}
-          actionsWidth="120px" />
+            : "Sin acciones en este estado."} />
+        </div>
       </div>
       <div className="gframe-foot">{rows.length} acción{rows.length === 1 ? "" : "es"}{estado === "pendiente" ? " pendiente" + (rows.length === 1 ? "" : "s") : ""}</div>
 
       {prog && <ProgramarModal accion={prog} cartera={cartera} gestores={gestores} onClose={() => setProg(null)} onSaved={cargar} />}
       {cerrar && <CerrarModal accion={cerrar} onClose={() => setCerrar(null)} onSaved={cargar} />}
+      {menu}
     </div>
   );
 }
